@@ -22,6 +22,7 @@
       onSnapshot
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
+    // Expose Firebase Firestore SDK methods to the global window object for dynamic cloud sync
     window.__FIREBASE_SDK__ = {
       initializeApp,
       getFirestore,
@@ -93,7 +94,7 @@
           </div>
           <p class="text-xs text-[#646D67]">
             帳本：<span id="headerRoomId" class="font-mono font-semibold text-[#1C221E] tabular-nums">SAVE-DEFAULT</span>
-            ｜ 暱稱：<span id="headerNickname" class="font-semibold text-[#1C221E]">我</span>
+            ｜ 當前使用者：<span id="headerNickname" class="font-semibold text-[#1C221E]">我</span>
           </p>
         </div>
       </div>
@@ -117,6 +118,13 @@
           ⬆️ 匯入還原
           <input type="file" id="importFileInput" accept=".json" class="hidden" onchange="importData(event)" />
         </label>
+        <button
+          type="button"
+          onclick="openSalaryModal()"
+          class="px-3.5 py-2 text-sm font-semibold rounded-xl bg-sky-600 text-white hover:bg-sky-700 shadow-sm transition cursor-pointer"
+        >
+          + 薪資收入
+        </button>
         <button
           type="button"
           onclick="openGoalModal()"
@@ -173,6 +181,68 @@
       </div>
     </section>
 
+    <!-- 薪資收入與可用餘額區塊（每人薪資獨立計算） -->
+    <section class="bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-warmCard space-y-5">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200/70">
+              每人薪資獨立計算
+            </span>
+            <span id="salaryCountBadge" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#F1EEE7] text-[#1C221E] border border-stone-200/80 tabular-nums">0 筆</span>
+          </div>
+          <h2 class="text-lg font-bold text-[#1C221E] mt-1">薪資收入帳戶</h2>
+          <p class="text-xs text-[#646D67]">每位使用者的薪資與支出扣款分開計算，不會互相混算</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select
+            id="salaryPersonFilter"
+            onchange="renderSalaries()"
+            class="px-3 py-2 text-xs font-semibold rounded-xl border border-stone-200 bg-[#FAF8F4] text-[#1C221E] focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
+          ></select>
+          <button
+            type="button"
+            onclick="openSalaryModal()"
+            class="px-3.5 py-2 text-xs font-semibold rounded-xl bg-sky-600 text-white hover:bg-sky-700 transition cursor-pointer"
+          >
+            + 新增薪資收入
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#F7F5F0] rounded-2xl p-4 border border-stone-200/70">
+        <div>
+          <p id="salaryTotalLabel" class="text-xs text-[#646D67]">累計薪資收入</p>
+          <p id="totalSalaryDisplay" class="text-xl sm:text-2xl font-extrabold text-sky-700 mt-0.5 tabular-nums">NT$ 0</p>
+        </div>
+        <div>
+          <p id="salaryDeductedLabel" class="text-xs text-[#646D67]">支出已扣款金額</p>
+          <p id="salaryDeductedDisplay" class="text-xl sm:text-2xl font-bold text-amber-700 mt-0.5 tabular-nums">- NT$ 0</p>
+        </div>
+        <div>
+          <p id="salaryRemainingLabel" class="text-xs text-[#646D67]">目前可用薪資餘額</p>
+          <p id="remainingSalaryDisplay" class="text-xl sm:text-2xl font-extrabold text-emerald-700 mt-0.5 tabular-nums">NT$ 0</p>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-stone-200/80 text-[#646D67] text-xs">
+              <th class="py-2.5 pr-4 font-semibold">日期</th>
+              <th class="py-2.5 px-4 font-semibold">領款人</th>
+              <th class="py-2.5 px-4 font-semibold">薪資項目</th>
+              <th class="py-2.5 px-4 font-semibold">備註</th>
+              <th class="py-2.5 px-4 font-semibold text-right">金額</th>
+              <th class="py-2.5 pl-4 font-semibold text-right">操作</th>
+            </tr>
+          </thead>
+          <tbody id="salariesBody" class="divide-y divide-stone-100"></tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- 存錢目標列表 -->
     <section class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -191,7 +261,7 @@
       <div id="goalsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
     </section>
 
-    <!-- 日常支出總覽與明細 -->
+    <!-- 日常支出總覽與明細（依付款人獨立分算） -->
     <section class="bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-warmCard space-y-5">
       <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
@@ -202,10 +272,15 @@
             <span id="expenseCountBadge" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#F1EEE7] text-[#1C221E] border border-stone-200/80 tabular-nums">0 筆</span>
           </div>
           <h2 class="text-lg font-bold text-[#1C221E] mt-1">日常支出明細</h2>
-          <p class="text-xs text-[#646D67]">獨立記錄瓦斯費、水電費、房租與日常採買，不會扣減存錢目標儲蓄餘額</p>
+          <p class="text-xs text-[#646D67]">每筆支出只會扣減該付款人自己的可用薪資餘額，不同人的收支分開計算</p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+          <select
+            id="expensePersonFilter"
+            onchange="renderExpenses()"
+            class="px-3 py-2 text-xs font-semibold rounded-xl border border-stone-200 bg-[#FAF8F4] text-[#1C221E] focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
+          ></select>
           <select
             id="expenseCategoryFilter"
             onchange="renderExpenses()"
@@ -223,8 +298,8 @@
             type="text"
             id="expenseSearchInput"
             oninput="renderExpenses()"
-            placeholder="搜尋項目、付款人或備註..."
-            class="px-3 py-2 text-xs rounded-xl border border-stone-200 bg-[#FAF8F4] text-[#1C221E] focus:outline-none focus:ring-2 focus:ring-amber-500 w-44 sm:w-52"
+            placeholder="搜尋項目或備註..."
+            class="px-3 py-2 text-xs rounded-xl border border-stone-200 bg-[#FAF8F4] text-[#1C221E] focus:outline-none focus:ring-2 focus:ring-amber-500 w-44 sm:w-48"
           />
           <button
             type="button"
@@ -239,15 +314,15 @@
       <!-- 日常支出統計摘要列 -->
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#F7F5F0] rounded-2xl p-4 border border-stone-200/70">
         <div>
-          <p class="text-xs text-[#646D67]">累計日常支出</p>
+          <p id="expenseTotalLabel" class="text-xs text-[#646D67]">累計日常支出</p>
           <p id="totalExpenseDisplay" class="text-xl sm:text-2xl font-extrabold text-amber-700 mt-0.5 tabular-nums">NT$ 0</p>
         </div>
         <div>
-          <p class="text-xs text-[#646D67]">本月支出合計</p>
+          <p id="expenseMonthlyLabel" class="text-xs text-[#646D67]">本月支出合計</p>
           <p id="monthlyExpenseDisplay" class="text-xl sm:text-2xl font-bold text-[#1C221E] mt-0.5 tabular-nums">NT$ 0</p>
         </div>
         <div>
-          <p class="text-xs text-[#646D67]">主要支出分類</p>
+          <p id="expenseTopCatLabel" class="text-xs text-[#646D67]">主要支出分類</p>
           <p id="topExpenseCategoryDisplay" class="text-sm sm:text-base font-bold text-[#1C221E] mt-1 truncate">尚無資料</p>
         </div>
       </div>
@@ -261,7 +336,7 @@
               <th class="py-2.5 px-4 font-semibold">分類</th>
               <th class="py-2.5 px-4 font-semibold">支出項目</th>
               <th class="py-2.5 px-4 font-semibold">備註</th>
-              <th class="py-2.5 px-4 font-semibold text-right">金額</th>
+              <th class="py-2.5 px-4 font-semibold text-right">金額（扣該人薪）</th>
               <th class="py-2.5 pl-4 font-semibold text-right">操作</th>
             </tr>
           </thead>
@@ -305,6 +380,70 @@
 
   <!-- 提示訊息 Toast -->
   <div id="toastBanner" class="fixed bottom-5 right-5 z-[70] hidden max-w-sm rounded-2xl border border-stone-200 bg-white px-4 py-3 text-xs font-semibold text-[#1C221E] shadow-warmModal"></div>
+
+  <!-- 新增薪資收入 Modal -->
+  <div id="salaryModal" class="fixed inset-0 z-50 hidden modal-backdrop items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-warmModal border border-stone-200/90 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200/70">
+            薪資收入入帳
+          </span>
+          <h3 class="text-lg font-bold text-[#1C221E] mt-1">新增薪資收入</h3>
+        </div>
+        <button type="button" onclick="closeSalaryModal()" class="text-[#646D67] hover:text-[#1C221E] text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+
+      <form id="salaryForm" onsubmit="submitSalary(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-[#646D67] mb-1.5">常用薪資選項快速帶入</label>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="applySalaryPreset('月薪')" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-[#F1EEE7] hover:bg-sky-100 text-[#1C221E] transition cursor-pointer">💼 月薪</button>
+            <button type="button" onclick="applySalaryPreset('本薪＋津貼')" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-[#F1EEE7] hover:bg-sky-100 text-[#1C221E] transition cursor-pointer">🧾 本薪＋津貼</button>
+            <button type="button" onclick="applySalaryPreset('加班費')" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-[#F1EEE7] hover:bg-sky-100 text-[#1C221E] transition cursor-pointer">⏰ 加班費</button>
+            <button type="button" onclick="applySalaryPreset('獎金／分紅')" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-[#F1EEE7] hover:bg-sky-100 text-[#1C221E] transition cursor-pointer">🎁 獎金／分紅</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-[#646D67] mb-1">薪資項目／來源 *</label>
+          <input type="text" id="salaryTitleInput" required placeholder="例如：月薪、12月薪資" class="w-full px-3 py-2 text-sm border border-stone-300 rounded-xl bg-[#FAF8F4] focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-[#646D67] mb-1">薪資金額 (NT$) *</label>
+          <input type="number" id="salaryAmountInput" required min="1" step="1" placeholder="35000" class="w-full px-3 py-2 text-sm font-bold border border-stone-300 rounded-xl bg-[#FAF8F4] tabular-nums focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          <div class="flex flex-wrap gap-2 mt-2">
+            <button type="button" onclick="addQuickSalaryAmount(10000)" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-[#F1EEE7] hover:bg-stone-200 text-[#1C221E] tabular-nums cursor-pointer">+10,000</button>
+            <button type="button" onclick="addQuickSalaryAmount(30000)" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-[#F1EEE7] hover:bg-stone-200 text-[#1C221E] tabular-nums cursor-pointer">+30,000</button>
+            <button type="button" onclick="addQuickSalaryAmount(35000)" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-[#F1EEE7] hover:bg-stone-200 text-[#1C221E] tabular-nums cursor-pointer">+35,000</button>
+            <button type="button" onclick="addQuickSalaryAmount(50000)" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-[#F1EEE7] hover:bg-stone-200 text-[#1C221E] tabular-nums cursor-pointer">+50,000</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-[#646D67] mb-1">領款人／操作者 *</label>
+            <select id="salaryRecipientSelect" required class="w-full px-3 py-2 text-sm font-semibold border border-stone-300 rounded-xl bg-[#FAF8F4] focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-[#646D67] mb-1">入帳日期 *</label>
+            <input type="date" id="salaryDateInput" required class="w-full px-3 py-2 text-sm border border-stone-300 rounded-xl bg-[#FAF8F4] tabular-nums focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-[#646D67] mb-1">備註（選填）</label>
+          <input type="text" id="salaryNoteInput" placeholder="例如：12月薪資入帳、扣支出用" class="w-full px-3 py-2 text-sm border border-stone-300 rounded-xl bg-[#FAF8F4] focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeSalaryModal()" class="px-4 py-2 text-sm font-medium rounded-xl border border-stone-300 text-[#1C221E] hover:bg-[#F1EEE7] cursor-pointer">取消</button>
+          <button type="submit" class="px-4 py-2 text-sm font-semibold rounded-xl bg-sky-600 text-white hover:bg-sky-700 cursor-pointer">確認入帳</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- 新增 / 編輯目標 Modal -->
   <div id="goalModal" class="fixed inset-0 z-50 hidden modal-backdrop items-center justify-center p-4">
@@ -396,12 +535,14 @@
       <div class="flex items-center justify-between">
         <div>
           <span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/70">
-            日常家庭支出
+            日常家庭支出（自動扣該人薪資）
           </span>
           <h3 class="text-lg font-bold text-[#1C221E] mt-1">新增日常支出</h3>
         </div>
         <button type="button" onclick="closeExpenseModal()" class="text-[#646D67] hover:text-[#1C221E] text-xl leading-none cursor-pointer">&times;</button>
       </div>
+
+      <div id="expenseSalaryPreview" class="rounded-2xl bg-sky-50/80 border border-sky-200/70 px-3.5 py-2.5 text-xs text-sky-900 tabular-nums"></div>
 
       <form id="expenseForm" onsubmit="submitExpense(event)" class="space-y-4">
         <div>
@@ -448,7 +589,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-semibold text-[#646D67] mb-1">付款人／操作者 *</label>
-            <input type="text" id="expensePayerInput" required placeholder="今天誰繳費/支出" class="w-full px-3 py-2 text-sm border border-stone-300 rounded-xl bg-[#FAF8F4] focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            <select id="expensePayerSelect" required onchange="refreshExpenseSalaryPreview()" class="w-full px-3 py-2 text-sm font-semibold border border-stone-300 rounded-xl bg-[#FAF8F4] focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"></select>
           </div>
           <div>
             <label class="block text-xs font-semibold text-[#646D67] mb-1">支出日期 *</label>
@@ -463,9 +604,44 @@
 
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeExpenseModal()" class="px-4 py-2 text-sm font-medium rounded-xl border border-stone-300 text-[#1C221E] hover:bg-[#F1EEE7] cursor-pointer">取消</button>
-          <button type="submit" class="px-4 py-2 text-sm font-semibold rounded-xl bg-amber-600 text-white hover:bg-amber-700 cursor-pointer">確認記帳</button>
+          <button type="submit" class="px-4 py-2 text-sm font-semibold rounded-xl bg-amber-600 text-white hover:bg-amber-700 cursor-pointer">確認記帳並扣薪</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- 刪除存錢目標二次確認 Modal -->
+  <div id="deleteGoalModal" class="fixed inset-0 z-50 hidden modal-backdrop items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-warmModal border border-stone-200/90 space-y-4">
+      <div>
+        <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200/70">
+          確認刪除目標
+        </span>
+        <h3 class="text-lg font-bold text-[#1C221E] mt-1.5">確定要刪除這個存錢目標嗎？</h3>
+        <p id="deleteGoalSummary" class="text-xs text-[#646D67] mt-1 leading-relaxed"></p>
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="closeDeleteGoalModal()" class="px-4 py-2 text-sm font-medium rounded-xl border border-stone-300 text-[#1C221E] hover:bg-[#F1EEE7] cursor-pointer">取消</button>
+        <button type="button" onclick="confirmDeleteGoal()" class="px-4 py-2 text-sm font-semibold rounded-xl bg-rose-600 text-white hover:bg-rose-700 cursor-pointer">確認刪除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 移除薪資紀錄二次確認 Modal -->
+  <div id="deleteSalaryModal" class="fixed inset-0 z-50 hidden modal-backdrop items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-warmModal border border-stone-200/90 space-y-4">
+      <div>
+        <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200/70">
+          確認移除薪資
+        </span>
+        <h3 class="text-lg font-bold text-[#1C221E] mt-1.5">移除這筆薪資收入紀錄？</h3>
+        <p id="deleteSalarySummary" class="text-xs text-[#646D67] mt-1 leading-relaxed"></p>
+      </div>
+      <div id="deleteSalaryImpact" class="rounded-2xl bg-[#F7F5F0] border border-stone-200/80 p-3 text-xs font-medium text-[#1C221E] tabular-nums"></div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="closeDeleteSalaryModal()" class="px-4 py-2 text-sm font-medium rounded-xl border border-stone-300 text-[#1C221E] hover:bg-[#F1EEE7] cursor-pointer">取消</button>
+        <button type="button" onclick="confirmDeleteSalary()" class="px-4 py-2 text-sm font-semibold rounded-xl bg-rose-600 text-white hover:bg-rose-700 cursor-pointer">確認移除</button>
+      </div>
     </div>
   </div>
 
@@ -482,7 +658,7 @@
       <div id="deleteExpenseImpact" class="rounded-2xl bg-[#F7F5F0] border border-stone-200/80 p-3 text-xs font-medium text-[#1C221E] tabular-nums"></div>
       <div class="flex justify-end gap-2 pt-1">
         <button type="button" onclick="closeDeleteExpenseModal()" class="px-4 py-2 text-sm font-medium rounded-xl border border-stone-300 text-[#1C221E] hover:bg-[#F1EEE7] cursor-pointer">取消</button>
-        <button type="button" onclick="confirmDeleteExpense()" class="px-4 py-2 text-sm font-semibold rounded-xl bg-rose-600 text-white hover:bg-rose-700 cursor-pointer">確認移除</button>
+        <button type="button" onclick="confirmDeleteExpense()" class="px-4 py-2 text-sm font-semibold rounded-xl bg-rose-600 text-white hover:bg-rose-700 cursor-pointer">確認移除並回算薪資</button>
       </div>
     </div>
   </div>
@@ -517,7 +693,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-semibold text-[#646D67] mb-1">我的顯示暱稱</label>
-            <input type="text" id="nicknameInput" placeholder="例如：我、另一半" class="w-full px-3 py-2 text-sm border border-stone-300 rounded-xl bg-[#FAF8F4] focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <input type="text" id="nicknameInput" placeholder="例如：我、阿欣" class="w-full px-3 py-2 text-sm border border-stone-300 rounded-xl bg-[#FAF8F4] focus:outline-none focus:ring-2 focus:ring-emerald-500" />
           </div>
           <div>
             <label class="block text-xs font-semibold text-[#646D67] mb-1">共用帳本代碼 (Room ID)</label>
@@ -564,266 +740,41 @@
     let broadcastChannel = null;
     let firestoreUnsubscribe = null;
     let isCloudConnected = false;
-    let pendingDeleteTxId = null;
+    let pendingDeleteGoalId = null;
+    let pendingDeleteSalaryId = null;
     let pendingDeleteExpenseId = null;
+    let pendingDeleteTxId = null;
+    let toastTimer = null;
 
     let meta = {
       roomId: "SAVE-DEFAULT",
       nickname: "我",
-      firebaseConfigRaw: ""
+      firebaseConfig: null
     };
 
     let state = {
       goals: [],
       transactions: [],
       expenses: [],
-      celebratedGoalIds: []
+      salaries: [],
+      updatedAt: 0
     };
 
-    function getDefaultSeedState() {
-      const sampleGoalId = "goal_seed_trip_2026";
-      return {
-        goals: [
-          {
-            id: sampleGoalId,
-            icon: "✈️",
-            name: "日本旅遊基金",
-            targetAmount: 100000,
-            currentAmount: 25000,
-            deadline: "2026-12-31",
-            createdAt: "2026-11-01T10:00:00.000Z"
-          }
-        ],
-        transactions: [
-          {
-            id: "tx_seed_1",
-            goalId: sampleGoalId,
-            goalName: "日本旅遊基金",
-            type: "deposit",
-            amount: 15000,
-            note: "12月旅遊基金存入",
-            actor: "阿欣",
-            timeStr: "2026/12/5 下午08:15:00"
-          },
-          {
-            id: "tx_seed_2",
-            goalId: sampleGoalId,
-            goalName: "日本旅遊基金",
-            type: "deposit",
-            amount: 10000,
-            note: "共同存錢",
-            actor: "傑森",
-            timeStr: "2026/12/2 下午06:30:00"
-          }
-        ],
-        expenses: [
-          {
-            id: "exp_seed_1",
-            date: "2026-12-07",
-            payer: "傑森",
-            category: "水電瓦斯",
-            title: "瓦斯費",
-            amount: 780,
-            note: "12月天然氣帳單已繳清",
-            createdAt: "2026-12-07T18:20:00.000Z"
-          },
-          {
-            id: "exp_seed_2",
-            date: "2026-12-05",
-            payer: "阿欣",
-            category: "日常採買",
-            title: "全聯日常採買",
-            amount: 640,
-            note: "洗碗精、衛生紙與早餐食材",
-            createdAt: "2026-12-05T19:40:00.000Z"
-          }
-        ],
-        celebratedGoalIds: []
-      };
+    // Generate a unique ID for records
+    function generateId(prefix = "id") {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     }
 
-    function normalizeStateShape(rawObj) {
-      const src = rawObj && typeof rawObj === "object" ? rawObj : {};
-      return {
-        goals: Array.isArray(src.goals) ? src.goals : [],
-        transactions: Array.isArray(src.transactions) ? src.transactions : [],
-        expenses: Array.isArray(src.expenses) ? src.expenses : [],
-        celebratedGoalIds: Array.isArray(src.celebratedGoalIds) ? src.celebratedGoalIds : []
-      };
-    }
-
-    function loadMeta() {
-      try {
-        const saved = JSON.parse(localStorage.getItem(META_KEY) || "{}");
-        if (saved.roomId) meta.roomId = saved.roomId.trim().toUpperCase();
-        if (saved.nickname) meta.nickname = saved.nickname.trim();
-        if (saved.firebaseConfigRaw) meta.firebaseConfigRaw = saved.firebaseConfigRaw.trim();
-      } catch (e) {
-        console.warn("讀取設定失敗", e);
-      }
-
-      const urlParams = new URLSearchParams(window.location.search);
-      const roomParam = urlParams.get("room");
-      if (roomParam && roomParam.trim()) {
-        meta.roomId = roomParam.trim().toUpperCase();
-        persistMeta();
-      }
-    }
-
-    function persistMeta() {
-      localStorage.setItem(META_KEY, JSON.stringify(meta));
-    }
-
-    function getLocalStateKey() {
-      return `${STORAGE_PREFIX}${meta.roomId}`;
-    }
-
-    function loadLocalState() {
-      try {
-        const raw = localStorage.getItem(getLocalStateKey());
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          state = normalizeStateShape(parsed);
-          return;
-        }
-      } catch (e) {
-        console.warn("讀取本機帳本失敗", e);
-      }
-      state = getDefaultSeedState();
-      localStorage.setItem(getLocalStateKey(), JSON.stringify(state));
-    }
-
-    function saveLocalState() {
-      localStorage.setItem(getLocalStateKey(), JSON.stringify(state));
-      if (broadcastChannel) {
-        broadcastChannel.postMessage({ roomId: meta.roomId, data: state });
-      }
-    }
-
-    async function saveAllState() {
-      saveLocalState();
-      renderAll();
-
-      if (isCloudConnected && window.__FIREBASE_SDK__ && window.__FIRESTORE_DB__) {
-        try {
-          const { doc, setDoc } = window.__FIREBASE_SDK__;
-          const roomRef = doc(window.__FIRESTORE_DB__, "shared_ledgers", meta.roomId);
-          await setDoc(roomRef, {
-            ...state,
-            updatedAt: new Date().toISOString(),
-            updatedBy: meta.nickname
-          });
-        } catch (err) {
-          console.error("雲端同步寫入失敗：", err);
-        }
-      }
-    }
-
-    function setupBroadcastChannel() {
-      if (broadcastChannel) {
-        broadcastChannel.close();
-      }
-      if ("BroadcastChannel" in window) {
-        broadcastChannel = new BroadcastChannel(`piggy_room_${meta.roomId}`);
-        broadcastChannel.onmessage = (event) => {
-          if (event.data && event.data.roomId === meta.roomId && event.data.data) {
-            state = normalizeStateShape(event.data.data);
-            localStorage.setItem(getLocalStateKey(), JSON.stringify(state));
-            renderAll();
-          }
-        };
-      }
-    }
-
-    function parseFirebaseConfig(rawText) {
-      if (!rawText || !rawText.trim()) return null;
-      let cleaned = rawText.trim();
-      cleaned = cleaned.replace(/^const\s+firebaseConfig\s*=\s*/, "").replace(/;$/, "").trim();
-      cleaned = cleaned.replace(/([{,\s])([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
-      return JSON.parse(cleaned);
-    }
-
-    async function connectCloudIfConfigured() {
-      if (firestoreUnsubscribe) {
-        firestoreUnsubscribe();
-        firestoreUnsubscribe = null;
-      }
-      isCloudConnected = false;
-      updateSyncStatusBadge();
-
-      if (!meta.firebaseConfigRaw) return;
-      if (!window.__FIREBASE_SDK__) return;
-
-      try {
-        const config = parseFirebaseConfig(meta.firebaseConfigRaw);
-        if (!config || !config.projectId) {
-          throw new Error("缺少 projectId");
-        }
-
-        const { initializeApp, getFirestore, doc, getDoc, setDoc, onSnapshot } = window.__FIREBASE_SDK__;
-        const appName = `piggy_${config.projectId}_${meta.roomId}`;
-        const app = initializeApp(config, appName);
-        const db = getFirestore(app);
-        window.__FIRESTORE_DB__ = db;
-
-        const roomRef = doc(db, "shared_ledgers", meta.roomId);
-        const snap = await getDoc(roomRef);
-
-        if (!snap.exists() && (state.goals.length > 0 || state.transactions.length > 0)) {
-          await setDoc(roomRef, {
-            ...state,
-            updatedAt: new Date().toISOString(),
-            updatedBy: meta.nickname
-          });
-        }
-
-        firestoreUnsubscribe = onSnapshot(roomRef, (docSnap) => {
-          if (docSnap.exists()) {
-            const remote = docSnap.data();
-            state = normalizeStateShape(remote);
-            localStorage.setItem(getLocalStateKey(), JSON.stringify(state));
-            renderAll();
-          }
-        });
-
-        isCloudConnected = true;
-        updateSyncStatusBadge();
-      } catch (err) {
-        console.error("Firebase 連線失敗：", err);
-        isCloudConnected = false;
-        updateSyncStatusBadge("連線失敗");
-      }
-    }
-
-    function updateSyncStatusBadge(customErrorLabel) {
-      const badge = document.getElementById("syncBadge");
-      const dot = document.getElementById("syncDot");
-      const label = document.getElementById("syncLabel");
-
-      if (customErrorLabel) {
-        badge.className = "inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200/70";
-        dot.className = "w-2 h-2 rounded-full bg-rose-500";
-        label.textContent = customErrorLabel;
-        return;
-      }
-
-      if (isCloudConnected) {
-        badge.className = "inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70";
-        dot.className = "w-2 h-2 rounded-full bg-emerald-500";
-        label.textContent = "雲端即時同步";
-      } else {
-        badge.className = "inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/70";
-        dot.className = "w-2 h-2 rounded-full bg-amber-500";
-        label.textContent = "本機同步";
-      }
-    }
-
+    // Format currency in New Taiwan Dollars
     function formatCurrency(num) {
-      return `NT$ ${Number(num || 0).toLocaleString("zh-Hant-TW")}`;
+      const val = Number(num) || 0;
+      const sign = val < 0 ? "- " : "";
+      return `${sign}NT$ ${Math.abs(Math.round(val)).toLocaleString("zh-TW")}`;
     }
 
+    // Escape HTML special characters
     function escapeHtml(str) {
-      return String(str || "")
+      return String(str ?? "")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
@@ -831,21 +782,356 @@
         .replace(/'/g, "&#39;");
     }
 
-    function getDeadlineInfo(deadlineStr) {
-      if (!deadlineStr) return "";
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const target = new Date(deadlineStr + "T00:00:00");
-      const diffDays = Math.ceil((target - today) / (1000 * 60 * 60 * 24));
-      if (diffDays < 0) return `已逾期 ${Math.abs(diffDays)} 天（${deadlineStr}）`;
-      if (diffDays === 0) return `今天到期（${deadlineStr}）`;
-      return `剩餘 ${diffDays} 天（${deadlineStr}）`;
+    // Get current user nickname
+    function getCurrentUserName() {
+      return (meta.nickname || "我").trim() || "我";
+    }
+
+    function getTodayDateString() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    function getCurrentMonthKey() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      return `${y}-${m}`;
+    }
+
+    function formatDateTime(ts) {
+      const d = new Date(ts || Date.now());
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      const hh = String(d.getHours()).padStart(2, "0");
+      const min = String(d.getMinutes()).padStart(2, "0");
+      return `${mm}/${dd} ${hh}:${min}`;
+    }
+
+    // Display a non-blocking toast message
+    function showToast(message) {
+      const el = document.getElementById("toastBanner");
+      el.textContent = message;
+      el.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add("hidden");
+      }, 3200);
+    }
+
+    // Gather known user names for filter dropdowns while keeping modal selects restricted to current user
+    function getAllKnownPeople() {
+      const set = new Set([getCurrentUserName()]);
+      (state.salaries || []).forEach((s) => {
+        if (s.recipient) set.add(String(s.recipient).trim());
+      });
+      (state.expenses || []).forEach((e) => {
+        if (e.payer) set.add(String(e.payer).trim());
+      });
+      return Array.from(set).filter(Boolean);
+    }
+
+    function syncPersonSelects() {
+      const currentUser = getCurrentUserName();
+
+      // Modal dropdowns only expose the current user's name option
+      const salarySelect = document.getElementById("salaryRecipientSelect");
+      const expenseSelect = document.getElementById("expensePayerSelect");
+      const singleOptionHtml = `<option value="${escapeHtml(currentUser)}">${escapeHtml(currentUser)}（當前使用者）</option>`;
+      salarySelect.innerHTML = singleOptionHtml;
+      salarySelect.value = currentUser;
+      expenseSelect.innerHTML = singleOptionHtml;
+      expenseSelect.value = currentUser;
+
+      // Filter dropdowns default to current user while letting users inspect other recorded people
+      const people = getAllKnownPeople();
+      const salaryFilter = document.getElementById("salaryPersonFilter");
+      const expenseFilter = document.getElementById("expensePersonFilter");
+
+      const prevSalFilter = salaryFilter.value;
+      const prevExpFilter = expenseFilter.value;
+
+      const filterOptionsHtml = people
+        .map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}${p === currentUser ? "（我）" : ""}</option>`)
+        .join("");
+
+      salaryFilter.innerHTML = filterOptionsHtml;
+      expenseFilter.innerHTML = filterOptionsHtml;
+
+      salaryFilter.value = prevSalFilter && people.includes(prevSalFilter) ? prevSalFilter : currentUser;
+      expenseFilter.value = prevExpFilter && people.includes(prevExpFilter) ? prevExpFilter : currentUser;
+    }
+
+    // Calculate salary income, deducted expenses, and remaining balance per person
+    function getPersonSalarySummary(personName) {
+      const targetPerson = (personName || getCurrentUserName()).trim();
+      const salaries = (state.salaries || []).filter(
+        (s) => ((s.recipient || getCurrentUserName()).trim() === targetPerson)
+      );
+      const expenses = (state.expenses || []).filter(
+        (e) => ((e.payer || getCurrentUserName()).trim() === targetPerson)
+      );
+
+      const totalSalary = salaries.reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
+      const totalExpense = expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+      const remainingSalary = totalSalary - totalExpense;
+
+      return {
+        person: targetPerson,
+        totalSalary,
+        totalExpense,
+        remainingSalary
+      };
+    }
+
+    function sanitizeRoomId(raw) {
+      const cleaned = String(raw || "")
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9_-]/g, "-")
+        .replace(/-+/g, "-")
+        .replace(/^-|-$/g, "");
+      return cleaned || "SAVE-DEFAULT";
+    }
+
+    // Load user metadata and optional ?room= parameter
+    function loadMeta() {
+      try {
+        const raw = localStorage.getItem(META_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          meta = {
+            roomId: sanitizeRoomId(parsed.roomId || "SAVE-DEFAULT"),
+            nickname: (parsed.nickname || "我").trim() || "我",
+            firebaseConfig: parsed.firebaseConfig || null
+          };
+        }
+      } catch (e) {
+        console.warn("讀取設定失敗", e);
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const urlRoom = params.get("room");
+      if (urlRoom) {
+        meta.roomId = sanitizeRoomId(urlRoom);
+        saveMeta();
+      }
+    }
+
+    function saveMeta() {
+      try {
+        localStorage.setItem(META_KEY, JSON.stringify(meta));
+      } catch (e) {
+        console.warn("儲存設定失敗", e);
+      }
+    }
+
+    function getLocalRoomKey(roomId = meta.roomId) {
+      return `${STORAGE_PREFIX}${roomId}`;
+    }
+
+    function normalizeState(raw) {
+      return {
+        goals: Array.isArray(raw?.goals) ? raw.goals : [],
+        transactions: Array.isArray(raw?.transactions) ? raw.transactions : [],
+        expenses: Array.isArray(raw?.expenses) ? raw.expenses : [],
+        salaries: Array.isArray(raw?.salaries) ? raw.salaries : [],
+        updatedAt: Number(raw?.updatedAt) || 0
+      };
+    }
+
+    function loadLocalRoomData(roomId = meta.roomId) {
+      try {
+        const raw = localStorage.getItem(getLocalRoomKey(roomId));
+        if (raw) {
+          return normalizeState(JSON.parse(raw));
+        }
+      } catch (e) {
+        console.warn("讀取本機帳本失敗", e);
+      }
+      return {
+        goals: [],
+        transactions: [],
+        expenses: [],
+        salaries: [],
+        updatedAt: Date.now()
+      };
+    }
+
+    function saveLocalRoomData(roomId = meta.roomId) {
+      try {
+        localStorage.setItem(getLocalRoomKey(roomId), JSON.stringify(state));
+      } catch (e) {
+        console.warn("儲存本機帳本失敗", e);
+      }
+    }
+
+    function updateHeaderMetaUI() {
+      document.getElementById("headerRoomId").textContent = meta.roomId;
+      document.getElementById("headerNickname").textContent = getCurrentUserName();
+    }
+
+    function updateSyncBadgeUI(mode = "local") {
+      const dot = document.getElementById("syncDot");
+      const label = document.getElementById("syncLabel");
+      const badge = document.getElementById("syncBadge");
+
+      if (mode === "cloud") {
+        dot.className = "w-2 h-2 rounded-full bg-emerald-500";
+        label.textContent = "雲端即時同步";
+        badge.className = "inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/70";
+      } else if (mode === "connecting") {
+        dot.className = "w-2 h-2 rounded-full bg-sky-500 animate-pulse";
+        label.textContent = "連線中...";
+        badge.className = "inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200/70";
+      } else {
+        dot.className = "w-2 h-2 rounded-full bg-amber-500";
+        label.textContent = "本機同步";
+        badge.className = "inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/70";
+      }
+    }
+
+    // BroadcastChannel for cross-tab real-time sync in the same browser
+    function setupBroadcastChannel() {
+      if (broadcastChannel) {
+        broadcastChannel.close();
+        broadcastChannel = null;
+      }
+      if ("BroadcastChannel" in window) {
+        broadcastChannel = new BroadcastChannel(`piggy_room_${meta.roomId}`);
+        broadcastChannel.onmessage = (event) => {
+          const incoming = event.data;
+          if (!incoming || !incoming.updatedAt) return;
+          if (incoming.updatedAt > (state.updatedAt || 0)) {
+            state = normalizeState(incoming);
+            saveLocalRoomData();
+            renderAll();
+          }
+        };
+      }
+    }
+
+    // Connect to Firebase Firestore if configured
+    async function connectFirestoreIfConfigured() {
+      if (firestoreUnsubscribe) {
+        firestoreUnsubscribe();
+        firestoreUnsubscribe = null;
+      }
+      isCloudConnected = false;
+
+      const cfg = meta.firebaseConfig;
+      if (!cfg || !cfg.apiKey || !cfg.projectId) {
+        updateSyncBadgeUI("local");
+        return;
+      }
+
+      if (!window.__FIREBASE_SDK__) {
+        updateSyncBadgeUI("connecting");
+        await new Promise((resolve) => {
+          window.addEventListener("firebase-sdk-ready", resolve, { once: true });
+          setTimeout(resolve, 2500);
+        });
+      }
+
+      const sdk = window.__FIREBASE_SDK__;
+      if (!sdk) {
+        updateSyncBadgeUI("local");
+        showToast("Firebase 模組尚未載入，暫以本機同步");
+        return;
+      }
+
+      try {
+        updateSyncBadgeUI("connecting");
+        const appName = `piggy_${meta.roomId}_${cfg.projectId}`;
+        const app = sdk.initializeApp(cfg, appName);
+        const db = sdk.getFirestore(app);
+        const roomDocRef = sdk.doc(db, "piggyRooms", meta.roomId);
+
+        const snap = await sdk.getDoc(roomDocRef);
+        if (snap.exists()) {
+          const cloudData = normalizeState(snap.data());
+          if ((cloudData.updatedAt || 0) >= (state.updatedAt || 0)) {
+            state = cloudData;
+            saveLocalRoomData();
+            renderAll();
+          } else if ((state.updatedAt || 0) > (cloudData.updatedAt || 0)) {
+            await sdk.setDoc(roomDocRef, state);
+          }
+        } else {
+          state.updatedAt = state.updatedAt || Date.now();
+          await sdk.setDoc(roomDocRef, state);
+          saveLocalRoomData();
+        }
+
+        firestoreUnsubscribe = sdk.onSnapshot(roomDocRef, (docSnap) => {
+          if (!docSnap.exists()) return;
+          const incoming = normalizeState(docSnap.data());
+          if ((incoming.updatedAt || 0) > (state.updatedAt || 0)) {
+            state = incoming;
+            saveLocalRoomData();
+            renderAll();
+          }
+        });
+
+        isCloudConnected = true;
+        updateSyncBadgeUI("cloud");
+      } catch (err) {
+        console.error("Firestore 連線失敗:", err);
+        isCloudConnected = false;
+        updateSyncBadgeUI("local");
+        showToast("雲端連線失敗，已改用本機儲存");
+      }
+    }
+
+    async function persistState(options = {}) {
+      const { celebrate = false, toastText = "" } = options;
+      state.updatedAt = Date.now();
+      saveLocalRoomData();
+
+      if (broadcastChannel) {
+        broadcastChannel.postMessage(state);
+      }
+
+      if (meta.firebaseConfig && meta.firebaseConfig.apiKey && meta.firebaseConfig.projectId && window.__FIREBASE_SDK__) {
+        try {
+          const sdk = window.__FIREBASE_SDK__;
+          const appName = `piggy_${meta.roomId}_${meta.firebaseConfig.projectId}`;
+          const app = sdk.initializeApp(meta.firebaseConfig, appName);
+          const db = sdk.getFirestore(app);
+          const roomDocRef = sdk.doc(db, "piggyRooms", meta.roomId);
+          await sdk.setDoc(roomDocRef, state);
+          isCloudConnected = true;
+          updateSyncBadgeUI("cloud");
+        } catch (err) {
+          console.error("同步至 Firestore 失敗:", err);
+          isCloudConnected = false;
+          updateSyncBadgeUI("local");
+        }
+      }
+
+      renderAll();
+
+      if (celebrate && typeof confetti === "function") {
+        confetti({
+          particleCount: 70,
+          spread: 65,
+          origin: { y: 0.7 }
+        });
+      }
+
+      if (toastText) {
+        showToast(toastText);
+      }
     }
 
     function setFilter(filter) {
       currentFilter = filter;
       document.querySelectorAll(".filter-btn").forEach((btn) => {
-        if (btn.dataset.filter === filter) {
+        const active = btn.dataset.filter === filter;
+        if (active) {
           btn.className = "filter-btn px-3 py-1.5 rounded-lg bg-white text-[#1C221E] shadow-2xs cursor-pointer";
         } else {
           btn.className = "filter-btn px-3 py-1.5 rounded-lg text-[#646D67] hover:text-[#1C221E] cursor-pointer";
@@ -854,333 +1140,632 @@
       renderGoals();
     }
 
-    function checkCelebrations() {
-      let newlyCompleted = false;
-      state.goals.forEach((goal) => {
-        const isReached = Number(goal.currentAmount) >= Number(goal.targetAmount) && Number(goal.targetAmount) > 0;
-        if (isReached && !state.celebratedGoalIds.includes(goal.id)) {
-          state.celebratedGoalIds.push(goal.id);
-          newlyCompleted = true;
-        }
-      });
-      if (newlyCompleted && typeof confetti === "function") {
-        confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
-        saveLocalState();
-      }
-    }
+    function renderOverview() {
+      const goals = state.goals || [];
+      const totalSaved = goals.reduce((sum, g) => sum + (Number(g.currentAmount) || 0), 0);
+      const totalTarget = goals.reduce((sum, g) => sum + (Number(g.targetAmount) || 0), 0);
+      const completedCount = goals.filter((g) => (Number(g.currentAmount) || 0) >= (Number(g.targetAmount) || 0) && (Number(g.targetAmount) || 0) > 0).length;
 
-    function renderDashboard() {
-      const totalSaved = state.goals.reduce((sum, g) => sum + Number(g.currentAmount || 0), 0);
-      const totalTarget = state.goals.reduce((sum, g) => sum + Number(g.targetAmount || 0), 0);
-      const remaining = Math.max(0, totalTarget - totalSaved);
       const percent = totalTarget > 0 ? Math.min(100, Math.round((totalSaved / totalTarget) * 100)) : 0;
-      const completedCount = state.goals.filter(
-        (g) => Number(g.targetAmount) > 0 && Number(g.currentAmount) >= Number(g.targetAmount)
-      ).length;
+      const remaining = Math.max(0, totalTarget - totalSaved);
 
       document.getElementById("totalSavedDisplay").textContent = formatCurrency(totalSaved);
       document.getElementById("totalTargetDisplay").textContent = `/ 目標 ${formatCurrency(totalTarget)}`;
       document.getElementById("overallPercentDisplay").textContent = `${percent}%`;
       document.getElementById("remainingAmountDisplay").textContent = formatCurrency(remaining);
-      document.getElementById("completedCountDisplay").textContent = `${completedCount} / ${state.goals.length}`;
+      document.getElementById("completedCountDisplay").textContent = `${completedCount} / ${goals.length}`;
       document.getElementById("overallProgressBar").style.width = `${percent}%`;
-      document.getElementById("goalCountBadge").textContent = String(state.goals.length);
+    }
+
+    function renderSalaries() {
+      const selectedPerson = document.getElementById("salaryPersonFilter").value || getCurrentUserName();
+      const { totalSalary, totalExpense, remainingSalary } = getPersonSalarySummary(selectedPerson);
+
+      const personSalaries = [...(state.salaries || [])]
+        .filter((s) => ((s.recipient || getCurrentUserName()).trim() === selectedPerson))
+        .sort((a, b) => {
+          const dateCmp = String(b.date || "").localeCompare(String(a.date || ""));
+          if (dateCmp !== 0) return dateCmp;
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
+
+      document.getElementById("salaryCountBadge").textContent = `${selectedPerson}：${personSalaries.length} 筆`;
+      document.getElementById("salaryTotalLabel").textContent = `${selectedPerson} 累計薪資收入`;
+      document.getElementById("salaryDeductedLabel").textContent = `${selectedPerson} 支出已扣款金額`;
+      document.getElementById("salaryRemainingLabel").textContent = `${selectedPerson} 目前可用薪資餘額`;
+
+      document.getElementById("totalSalaryDisplay").textContent = formatCurrency(totalSalary);
+      document.getElementById("salaryDeductedDisplay").textContent = `- ${formatCurrency(totalExpense)}`;
+
+      const remEl = document.getElementById("remainingSalaryDisplay");
+      remEl.textContent = formatCurrency(remainingSalary);
+      remEl.className = remainingSalary < 0
+        ? "text-xl sm:text-2xl font-extrabold text-rose-600 mt-0.5 tabular-nums"
+        : "text-xl sm:text-2xl font-extrabold text-emerald-700 mt-0.5 tabular-nums";
+
+      const tbody = document.getElementById("salariesBody");
+      if (personSalaries.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="py-8 text-center text-xs text-[#646D67]">
+              ${escapeHtml(selectedPerson)} 尚未記錄薪資收入，點擊上方「+ 薪資收入」即可新增
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = personSalaries.map((s) => `
+        <tr class="hover:bg-[#FAF8F4]/70 transition">
+          <td class="py-3 pr-4 text-xs text-[#646D67] tabular-nums whitespace-nowrap">${escapeHtml(s.date || "-")}</td>
+          <td class="py-3 px-4 text-xs font-medium text-[#1C221E] whitespace-nowrap">${escapeHtml(s.recipient || getCurrentUserName())}</td>
+          <td class="py-3 px-4 whitespace-nowrap">
+            <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200/70">
+              ${escapeHtml(s.title || "薪資")}
+            </span>
+          </td>
+          <td class="py-3 px-4 text-xs text-[#646D67] max-w-xs truncate">${escapeHtml(s.note || "-")}</td>
+          <td class="py-3 px-4 text-xs font-bold text-right tabular-nums whitespace-nowrap text-sky-700">
+            + ${formatCurrency(s.amount)}
+          </td>
+          <td class="py-3 pl-4 text-right whitespace-nowrap">
+            <button
+              type="button"
+              onclick="openDeleteSalaryModal('${escapeHtml(s.id)}')"
+              class="text-xs font-medium text-rose-600 hover:underline cursor-pointer"
+            >
+              移除
+            </button>
+          </td>
+        </tr>
+      `).join("");
     }
 
     function renderGoals() {
       const grid = document.getElementById("goalsGrid");
-      const filtered = state.goals.filter((g) => {
-        const done = Number(g.targetAmount) > 0 && Number(g.currentAmount) >= Number(g.targetAmount);
-        if (currentFilter === "completed") return done;
-        if (currentFilter === "active") return !done;
+      const allGoals = state.goals || [];
+      document.getElementById("goalCountBadge").textContent = String(allGoals.length);
+
+      const filtered = allGoals.filter((g) => {
+        const current = Number(g.currentAmount) || 0;
+        const target = Number(g.targetAmount) || 0;
+        const isDone = target > 0 && current >= target;
+        if (currentFilter === "active") return !isDone;
+        if (currentFilter === "completed") return isDone;
         return true;
       });
 
       if (filtered.length === 0) {
         grid.innerHTML = `
-          <div class="col-span-full bg-white border border-dashed border-stone-300 rounded-3xl p-10 text-center space-y-2">
-            <p class="text-[#1C221E] font-semibold">目前沒有符合條件的存錢目標</p>
-            <p class="text-xs text-[#646D67]">點擊右上角「+ 新增目標」建立您的第一個存錢計畫吧！</p>
+          <div class="col-span-full bg-white rounded-3xl border border-stone-200/80 p-8 text-center space-y-2 shadow-warmCard">
+            <p class="text-sm font-semibold text-[#1C221E]">目前沒有符合條件的存錢目標</p>
+            <p class="text-xs text-[#646D67]">點擊右上角「+ 新增目標」建立你的第一個撲滿計畫吧！</p>
           </div>
         `;
         return;
       }
 
-      grid.innerHTML = filtered
-        .map((goal) => {
-          const current = Number(goal.currentAmount || 0);
-          const target = Math.max(1, Number(goal.targetAmount || 1));
-          const pct = Math.min(100, Math.round((current / target) * 100));
-          const isDone = current >= Number(goal.targetAmount || 0);
-          const deadlineText = getDeadlineInfo(goal.deadline);
+      grid.innerHTML = filtered.map((goal) => {
+        const current = Number(goal.currentAmount) || 0;
+        const target = Number(goal.targetAmount) || 1;
+        const pct = Math.min(100, Math.round((current / target) * 100));
+        const isDone = current >= target;
 
-          return `
-            <div class="bg-white rounded-3xl border ${isDone ? "border-amber-300" : "border-stone-200/80"} p-5 shadow-warmCard flex flex-col justify-between gap-4 transition hover:shadow-md">
-              <div class="space-y-3">
-                <div class="flex items-start justify-between gap-2">
-                  <div class="flex items-center gap-2.5">
-                    <span class="text-2xl bg-[#F7F5F0] w-11 h-11 rounded-2xl flex items-center justify-center border border-stone-200/70">${escapeHtml(goal.icon || "🎯")}</span>
-                    <div>
-                      <h3 class="font-bold text-[#1C221E]">${escapeHtml(goal.name)}</h3>
-                      ${deadlineText ? `<p class="text-xs text-[#646D67]">${escapeHtml(deadlineText)}</p>` : ""}
-                    </div>
+        return `
+          <div class="bg-white rounded-3xl border border-stone-200/80 p-5 shadow-warmCard flex flex-col justify-between gap-4 hover:border-stone-300 transition">
+            <div class="space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-10 h-10 rounded-2xl bg-[#F7F5F0] border border-stone-200/70 flex items-center justify-center text-xl">
+                    ${escapeHtml(goal.icon || "🎯")}
                   </div>
-                  <div class="flex items-center gap-1">
-                    ${isDone ? '<span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70">已達成</span>' : ""}
-                    <button type="button" onclick="openGoalModal('${escapeHtml(goal.id)}')" title="編輯" class="p-1.5 text-[#646D67] hover:text-[#1C221E] rounded-lg hover:bg-[#F1EEE7] cursor-pointer">✏️</button>
-                    <button type="button" onclick="deleteGoal('${escapeHtml(goal.id)}')" title="刪除" class="p-1.5 text-[#646D67] hover:text-rose-600 rounded-lg hover:bg-rose-50 cursor-pointer">🗑️</button>
+                  <div>
+                    <h3 class="font-bold text-[#1C221E] text-base leading-snug">${escapeHtml(goal.name)}</h3>
+                    <p class="text-xs text-[#646D67]">${goal.deadline ? `目標日：${escapeHtml(goal.deadline)}` : "無設定期限"}</p>
                   </div>
                 </div>
-
-                <div>
-                  <div class="flex items-baseline justify-between text-sm mb-1.5 tabular-nums">
-                    <span class="font-bold text-[#1C221E]">${formatCurrency(current)}</span>
-                    <span class="text-xs text-[#646D67]">目標 ${formatCurrency(goal.targetAmount)}（${pct}%）</span>
-                  </div>
-                  <div class="w-full h-2.5 bg-[#F1EEE7] rounded-full overflow-hidden">
-                    <div class="h-full ${isDone ? "bg-amber-500" : "bg-emerald-500"} rounded-full transition-all duration-300" style="width: ${pct}%"></div>
-                  </div>
+                <div class="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onclick="openEditGoalModal('${escapeHtml(goal.id)}')"
+                    class="px-2 py-1 text-xs text-[#646D67] hover:text-[#1C221E] hover:bg-[#F1EEE7] rounded-lg transition cursor-pointer"
+                    title="編輯目標"
+                  >
+                    編輯
+                  </button>
+                  <button
+                    type="button"
+                    onclick="openDeleteGoalModal('${escapeHtml(goal.id)}')"
+                    class="px-2 py-1 text-xs text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                    title="刪除目標"
+                  >
+                    刪除
+                  </button>
                 </div>
               </div>
 
-              <div class="grid grid-cols-2 gap-2 pt-1">
-                <button type="button" onclick="openTxModal('${escapeHtml(goal.id)}', 'deposit')" class="py-2 px-3 text-xs font-semibold rounded-xl bg-emerald-500 text-white hover:bg-emerald-600 transition cursor-pointer">
-                  + 存入
-                </button>
-                <button type="button" onclick="openTxModal('${escapeHtml(goal.id)}', 'withdraw')" class="py-2 px-3 text-xs font-semibold rounded-xl border border-stone-300 bg-white text-[#1C221E] hover:bg-[#F1EEE7] transition cursor-pointer">
-                  - 提領
-                </button>
+              <div class="flex items-baseline justify-between gap-2">
+                <span class="text-xl font-extrabold text-[#1C221E] tabular-nums">${formatCurrency(current)}</span>
+                <span class="text-xs text-[#646D67] tabular-nums">/ ${formatCurrency(target)} (${pct}%)</span>
+              </div>
+
+              <div class="w-full h-2.5 bg-[#F1EEE7] rounded-full overflow-hidden">
+                <div class="h-full ${isDone ? "bg-amber-500" : "bg-emerald-500"} rounded-full transition-all duration-500" style="width: ${pct}%"></div>
               </div>
             </div>
-          `;
-        })
-        .join("");
-    }
 
-    function renderTransactions() {
-      const tbody = document.getElementById("transactionsBody");
-      const recent = state.transactions.slice(0, 20);
-
-      if (recent.length === 0) {
-        tbody.innerHTML = `
-          <tr>
-            <td colspan="7" class="py-8 text-center text-[#646D67] text-xs">尚無存提款紀錄</td>
-          </tr>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onclick="openTxModal('${escapeHtml(goal.id)}', 'deposit')"
+                class="py-2 px-3 text-xs font-semibold rounded-xl bg-emerald-500 text-white hover:bg-emerald-600 transition cursor-pointer"
+              >
+                + 存入
+              </button>
+              <button
+                type="button"
+                onclick="openTxModal('${escapeHtml(goal.id)}', 'withdraw')"
+                class="py-2 px-3 text-xs font-semibold rounded-xl border border-stone-200 bg-[#FAF8F4] text-[#1C221E] hover:bg-[#F1EEE7] transition cursor-pointer"
+              >
+                - 提領
+              </button>
+            </div>
+          </div>
         `;
-        return;
-      }
-
-      tbody.innerHTML = recent
-        .map((tx) => {
-          const isDeposit = tx.type === "deposit";
-          return `
-            <tr class="hover:bg-[#F7F5F0]/70 transition">
-              <td class="py-3 pr-4 text-xs text-[#646D67] whitespace-nowrap tabular-nums">${escapeHtml(tx.timeStr || "")}</td>
-              <td class="py-3 px-4 text-xs font-semibold text-[#1C221E] whitespace-nowrap">${escapeHtml(tx.actor || "成員")}</td>
-              <td class="py-3 px-4 font-medium text-[#1C221E]">${escapeHtml(tx.goalName || "")}</td>
-              <td class="py-3 px-4 whitespace-nowrap">
-                <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full ${
-                  isDeposit
-                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200/60"
-                    : "bg-amber-50 text-amber-800 border border-amber-200/70"
-                }">
-                  ${isDeposit ? "存入" : "提領"}
-                </span>
-              </td>
-              <td class="py-3 px-4 text-xs text-[#646D67]">${escapeHtml(tx.note || "-")}</td>
-              <td class="py-3 px-4 font-bold text-right whitespace-nowrap tabular-nums ${
-                isDeposit ? "text-emerald-600" : "text-amber-700"
-              }">
-                ${isDeposit ? "+" : "-"}${formatCurrency(tx.amount)}
-              </td>
-              <td class="py-3 pl-4 text-right whitespace-nowrap">
-                <button
-                  type="button"
-                  onclick="openDeleteTxModal('${escapeHtml(tx.id)}')"
-                  class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border border-stone-200 bg-white text-[#646D67] hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 transition cursor-pointer"
-                  title="移除此筆紀錄並回算目標金額"
-                >
-                  <span>移除</span>
-                </button>
-              </td>
-            </tr>
-          `;
-        })
-        .join("");
-    }
-
-    function openDeleteTxModal(txId) {
-      const tx = state.transactions.find((t) => t.id === txId);
-      if (!tx) return;
-      pendingDeleteTxId = txId;
-
-      const isDeposit = tx.type === "deposit";
-      const amt = Number(tx.amount || 0);
-      const goal = state.goals.find((g) => g.id === tx.goalId);
-
-      document.getElementById("deleteTxSummary").textContent =
-        `${tx.actor || "成員"} 於 ${tx.timeStr || "近期"} 在「${tx.goalName || "目標"}」${isDeposit ? "存入" : "提領"} ${formatCurrency(amt)}（備註：${tx.note || "-"}）。`;
-
-      if (goal) {
-        const current = Number(goal.currentAmount || 0);
-        const reverted = isDeposit ? Math.max(0, current - amt) : current + amt;
-        document.getElementById("deleteTxImpact").textContent =
-          `「${goal.name}」餘額將從 ${formatCurrency(current)} 回算為 ${formatCurrency(reverted)}。`;
-      } else {
-        document.getElementById("deleteTxImpact").textContent =
-          `將從紀錄清單移除此筆 ${formatCurrency(amt)} 操作（原目標已不存在）。`;
-      }
-
-      const modal = document.getElementById("deleteTxModal");
-      modal.classList.remove("hidden");
-      modal.classList.add("flex");
-    }
-
-    function closeDeleteTxModal() {
-      pendingDeleteTxId = null;
-      const modal = document.getElementById("deleteTxModal");
-      modal.classList.add("hidden");
-      modal.classList.remove("flex");
-    }
-
-    async function confirmDeleteTransaction() {
-      if (!pendingDeleteTxId) return;
-      const idx = state.transactions.findIndex((t) => t.id === pendingDeleteTxId);
-      if (idx === -1) {
-        closeDeleteTxModal();
-        return;
-      }
-
-      const [removed] = state.transactions.splice(idx, 1);
-      const amt = Number(removed.amount || 0);
-      const isDeposit = removed.type === "deposit";
-
-      if (removed.goalId) {
-        const goal = state.goals.find((g) => g.id === removed.goalId);
-        if (goal) {
-          const prev = Number(goal.currentAmount || 0);
-          goal.currentAmount = isDeposit ? Math.max(0, prev - amt) : prev + amt;
-          const reached = Number(goal.targetAmount || 0) > 0 && Number(goal.currentAmount) >= Number(goal.targetAmount);
-          if (!reached) {
-            state.celebratedGoalIds = state.celebratedGoalIds.filter((id) => id !== goal.id);
-          }
-        }
-      }
-
-      closeDeleteTxModal();
-      await saveAllState();
-      checkCelebrations();
-      showToast(`已移除「${removed.goalName || "紀錄"}」${formatCurrency(amt)} 並回算進度`);
-    }
-
-    function renderHeaderMeta() {
-      document.getElementById("headerRoomId").textContent = meta.roomId;
-      document.getElementById("headerNickname").textContent = meta.nickname || "我";
-      document.title = `阿欣撲滿 (${meta.roomId}) — 多人同步存錢目標追蹤`;
-    }
-
-    function renderAll() {
-      renderHeaderMeta();
-      renderDashboard();
-      renderGoals();
-      renderExpenses();
-      renderTransactions();
+      }).join("");
     }
 
     function renderExpenses() {
-      const tbody = document.getElementById("expensesBody");
-      const categoryFilter = document.getElementById("expenseCategoryFilter")?.value || "all";
-      const searchQuery = (document.getElementById("expenseSearchInput")?.value || "").trim().toLowerCase();
+      const selectedPerson = document.getElementById("expensePersonFilter").value || getCurrentUserName();
+      const personExpenses = [...(state.expenses || [])]
+        .filter((e) => ((e.payer || getCurrentUserName()).trim() === selectedPerson))
+        .sort((a, b) => {
+          const dateCmp = String(b.date || "").localeCompare(String(a.date || ""));
+          if (dateCmp !== 0) return dateCmp;
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
 
-      const allExpenses = Array.isArray(state.expenses) ? state.expenses : [];
-      const totalExpense = allExpenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+      const categoryFilter = document.getElementById("expenseCategoryFilter").value;
+      const searchText = (document.getElementById("expenseSearchInput").value || "").trim().toLowerCase();
 
-      const now = new Date();
-      const currentMonthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-      const monthlyExpense = allExpenses
-        .filter((item) => String(item.date || "").startsWith(currentMonthPrefix))
-        .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+      const totalExpense = personExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+      const currentMonth = getCurrentMonthKey();
+      const monthlyExpense = personExpenses
+        .filter((e) => String(e.date || "").startsWith(currentMonth))
+        .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
       const categoryTotals = {};
-      allExpenses.forEach((item) => {
-        const cat = item.category || "其他";
-        categoryTotals[cat] = (categoryTotals[cat] || 0) + Number(item.amount || 0);
+      personExpenses.forEach((e) => {
+        const cat = e.category || "其他";
+        categoryTotals[cat] = (categoryTotals[cat] || 0) + (Number(e.amount) || 0);
       });
 
-      const sortedCategories = Object.entries(categoryTotals).sort((a, b) => b[1] - a[1]);
-      const topCategoryText =
-        sortedCategories.length > 0
-          ? `${sortedCategories[0][0]}（${formatCurrency(sortedCategories[0][1])}）`
-          : "尚無資料";
+      let topCategoryText = "尚無資料";
+      const entries = Object.entries(categoryTotals).sort((a, b) => b[1] - a[1]);
+      if (entries.length > 0) {
+        topCategoryText = `${entries[0][0]} (${formatCurrency(entries[0][1])})`;
+      }
+
+      document.getElementById("expenseCountBadge").textContent = `${selectedPerson}：${personExpenses.length} 筆`;
+      document.getElementById("expenseTotalLabel").textContent = `${selectedPerson} 累計日常支出`;
+      document.getElementById("expenseMonthlyLabel").textContent = `${selectedPerson} 本月支出合計`;
+      document.getElementById("expenseTopCatLabel").textContent = `${selectedPerson} 主要支出分類`;
 
       document.getElementById("totalExpenseDisplay").textContent = formatCurrency(totalExpense);
       document.getElementById("monthlyExpenseDisplay").textContent = formatCurrency(monthlyExpense);
       document.getElementById("topExpenseCategoryDisplay").textContent = topCategoryText;
 
-      const filtered = allExpenses.filter((item) => {
-        const matchCategory = categoryFilter === "all" || (item.category || "其他") === categoryFilter;
-        if (!matchCategory) return false;
-        if (!searchQuery) return true;
-        const haystack = `${item.title || ""} ${item.payer || ""} ${item.category || ""} ${item.note || ""} ${item.date || ""}`.toLowerCase();
-        return haystack.includes(searchQuery);
+      const filtered = personExpenses.filter((e) => {
+        if (categoryFilter !== "all" && (e.category || "其他") !== categoryFilter) {
+          return false;
+        }
+        if (searchText) {
+          const hay = `${e.title || ""} ${e.note || ""} ${e.category || ""}`.toLowerCase();
+          if (!hay.includes(searchText)) return false;
+        }
+        return true;
       });
 
-      document.getElementById("expenseCountBadge").textContent = `${filtered.length} 筆`;
-
+      const tbody = document.getElementById("expensesBody");
       if (filtered.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="7" class="py-8 text-center text-[#646D67] text-xs">目前沒有符合條件的日常支出紀錄</td>
+            <td colspan="7" class="py-8 text-center text-xs text-[#646D67]">
+              ${escapeHtml(selectedPerson)} 尚無符合條件的日常支出紀錄
+            </td>
           </tr>
         `;
         return;
       }
 
-      tbody.innerHTML = filtered
-        .map((exp) => `
-          <tr class="hover:bg-[#F7F5F0]/70 transition">
-            <td class="py-3 pr-4 text-xs text-[#646D67] whitespace-nowrap tabular-nums">${escapeHtml(exp.date || "")}</td>
-            <td class="py-3 px-4 text-xs font-semibold text-[#1C221E] whitespace-nowrap">${escapeHtml(exp.payer || meta.nickname || "成員")}</td>
+      tbody.innerHTML = filtered.map((e) => `
+        <tr class="hover:bg-[#FAF8F4]/70 transition">
+          <td class="py-3 pr-4 text-xs text-[#646D67] tabular-nums whitespace-nowrap">${escapeHtml(e.date || "-")}</td>
+          <td class="py-3 px-4 text-xs font-medium text-[#1C221E] whitespace-nowrap">${escapeHtml(e.payer || getCurrentUserName())}</td>
+          <td class="py-3 px-4 whitespace-nowrap">
+            <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/70">
+              ${escapeHtml(e.category || "其他")}
+            </span>
+          </td>
+          <td class="py-3 px-4 text-xs font-semibold text-[#1C221E] whitespace-nowrap">${escapeHtml(e.title || "")}</td>
+          <td class="py-3 px-4 text-xs text-[#646D67] max-w-xs truncate">${escapeHtml(e.note || "-")}</td>
+          <td class="py-3 px-4 text-xs font-bold text-right tabular-nums whitespace-nowrap text-amber-700">
+            - ${formatCurrency(e.amount)}
+          </td>
+          <td class="py-3 pl-4 text-right whitespace-nowrap">
+            <button
+              type="button"
+              onclick="openDeleteExpenseModal('${escapeHtml(e.id)}')"
+              class="text-xs font-medium text-rose-600 hover:underline cursor-pointer"
+            >
+              移除
+            </button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    function renderTransactions() {
+      const txs = [...(state.transactions || [])]
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+        .slice(0, 20);
+
+      const tbody = document.getElementById("transactionsBody");
+      if (txs.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="7" class="py-8 text-center text-xs text-[#646D67]">
+              尚無存提款紀錄
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = txs.map((tx) => {
+        const isDeposit = tx.type === "deposit";
+        return `
+          <tr class="hover:bg-[#FAF8F4]/70 transition">
+            <td class="py-3 pr-4 text-xs text-[#646D67] tabular-nums whitespace-nowrap">${formatDateTime(tx.createdAt)}</td>
+            <td class="py-3 px-4 text-xs font-medium text-[#1C221E] whitespace-nowrap">${escapeHtml(tx.actor || getCurrentUserName())}</td>
+            <td class="py-3 px-4 text-xs font-semibold text-[#1C221E] whitespace-nowrap">${escapeHtml(tx.goalName || "已刪除目標")}</td>
             <td class="py-3 px-4 whitespace-nowrap">
-              <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/70">
-                ${escapeHtml(exp.category || "其他")}
+              <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                isDeposit
+                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200/70"
+                  : "bg-amber-50 text-amber-800 border border-amber-200/70"
+              }">
+                ${isDeposit ? "存入" : "提領"}
               </span>
             </td>
-            <td class="py-3 px-4 font-semibold text-[#1C221E]">${escapeHtml(exp.title || "")}</td>
-            <td class="py-3 px-4 text-xs text-[#646D67]">${escapeHtml(exp.note || "-")}</td>
-            <td class="py-3 px-4 font-bold text-right whitespace-nowrap tabular-nums text-amber-700">
-              -${formatCurrency(exp.amount)}
+            <td class="py-3 px-4 text-xs text-[#646D67] max-w-xs truncate">${escapeHtml(tx.note || "-")}</td>
+            <td class="py-3 px-4 text-xs font-bold text-right tabular-nums whitespace-nowrap ${
+              isDeposit ? "text-emerald-600" : "text-amber-700"
+            }">
+              ${isDeposit ? "+" : "-"} ${formatCurrency(tx.amount)}
             </td>
             <td class="py-3 pl-4 text-right whitespace-nowrap">
               <button
                 type="button"
-                onclick="openDeleteExpenseModal('${escapeHtml(exp.id)}')"
-                class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border border-stone-200 bg-white text-[#646D67] hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 transition cursor-pointer"
-                title="移除此筆日常支出"
+                onclick="openDeleteTxModal('${escapeHtml(tx.id)}')"
+                class="text-xs font-medium text-rose-600 hover:underline cursor-pointer"
               >
-                <span>移除</span>
+                移除
               </button>
             </td>
           </tr>
-        `)
-        .join("");
+        `;
+      }).join("");
+    }
+
+    function renderAll() {
+      updateHeaderMetaUI();
+      syncPersonSelects();
+      renderOverview();
+      renderSalaries();
+      renderGoals();
+      renderExpenses();
+      renderTransactions();
+    }
+
+    // Salary modal handlers
+    function openSalaryModal() {
+      syncPersonSelects();
+      document.getElementById("salaryForm").reset();
+      document.getElementById("salaryTitleInput").value = "月薪";
+      document.getElementById("salaryRecipientSelect").value = getCurrentUserName();
+      document.getElementById("salaryDateInput").value = getTodayDateString();
+      const modal = document.getElementById("salaryModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeSalaryModal() {
+      const modal = document.getElementById("salaryModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    function applySalaryPreset(title) {
+      document.getElementById("salaryTitleInput").value = title;
+    }
+
+    function addQuickSalaryAmount(amt) {
+      const input = document.getElementById("salaryAmountInput");
+      const current = Number(input.value) || 0;
+      input.value = current + amt;
+    }
+
+    async function submitSalary(e) {
+      e.preventDefault();
+      const title = document.getElementById("salaryTitleInput").value.trim();
+      const amount = Math.round(Number(document.getElementById("salaryAmountInput").value) || 0);
+      const recipient = document.getElementById("salaryRecipientSelect").value || getCurrentUserName();
+      const date = document.getElementById("salaryDateInput").value || getTodayDateString();
+      const note = document.getElementById("salaryNoteInput").value.trim();
+
+      if (!title || amount <= 0) return;
+
+      state.salaries = Array.isArray(state.salaries) ? state.salaries : [];
+      state.salaries.unshift({
+        id: generateId("sal"),
+        title,
+        amount,
+        recipient,
+        date,
+        note,
+        createdAt: Date.now()
+      });
+
+      document.getElementById("salaryPersonFilter").value = recipient;
+      closeSalaryModal();
+      await persistState({ toastText: `已為「${recipient}」新增薪資「${title}」${formatCurrency(amount)}` });
+    }
+
+    // Delete salary confirmation modal handlers
+    function openDeleteSalaryModal(salaryId) {
+      const sal = (state.salaries || []).find((s) => s.id === salaryId);
+      if (!sal) return;
+      pendingDeleteSalaryId = salaryId;
+
+      const owner = (sal.recipient || getCurrentUserName()).trim();
+      const { remainingSalary } = getPersonSalarySummary(owner);
+      const afterRemaining = remainingSalary - (Number(sal.amount) || 0);
+
+      document.getElementById("deleteSalarySummary").textContent =
+        `日期：${sal.date || "-"} ｜ 領款人：${owner} ｜ 項目：${sal.title || "薪資"}（${formatCurrency(sal.amount)}）`;
+      document.getElementById("deleteSalaryImpact").textContent =
+        `移除後「${owner}」的可用薪資餘額將由 ${formatCurrency(remainingSalary)} 調整為 ${formatCurrency(afterRemaining)}。`;
+
+      const modal = document.getElementById("deleteSalaryModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeDeleteSalaryModal() {
+      pendingDeleteSalaryId = null;
+      const modal = document.getElementById("deleteSalaryModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    async function confirmDeleteSalary() {
+      if (!pendingDeleteSalaryId) return;
+      const targetId = pendingDeleteSalaryId;
+      state.salaries = (state.salaries || []).filter((s) => s.id !== targetId);
+      closeDeleteSalaryModal();
+      await persistState({ toastText: "已移除薪資紀錄" });
+    }
+
+    // Goal modal handlers
+    function openGoalModal() {
+      document.getElementById("goalForm").reset();
+      document.getElementById("goalIdInput").value = "";
+      document.getElementById("goalIconInput").value = "🎯";
+      document.getElementById("goalInitialInput").value = "0";
+      document.getElementById("goalModalTitle").textContent = "新增存錢目標";
+      const modal = document.getElementById("goalModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function openEditGoalModal(goalId) {
+      const goal = (state.goals || []).find((g) => g.id === goalId);
+      if (!goal) return;
+      document.getElementById("goalIdInput").value = goal.id;
+      document.getElementById("goalIconInput").value = goal.icon || "🎯";
+      document.getElementById("goalNameInput").value = goal.name || "";
+      document.getElementById("goalTargetInput").value = goal.targetAmount || 0;
+      document.getElementById("goalInitialInput").value = goal.currentAmount || 0;
+      document.getElementById("goalDeadlineInput").value = goal.deadline || "";
+      document.getElementById("goalModalTitle").textContent = "編輯存錢目標";
+      const modal = document.getElementById("goalModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeGoalModal() {
+      const modal = document.getElementById("goalModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    async function saveGoal(e) {
+      e.preventDefault();
+      const id = document.getElementById("goalIdInput").value;
+      const icon = document.getElementById("goalIconInput").value.trim() || "🎯";
+      const name = document.getElementById("goalNameInput").value.trim();
+      const targetAmount = Math.max(1, Math.round(Number(document.getElementById("goalTargetInput").value) || 0));
+      const currentAmount = Math.max(0, Math.round(Number(document.getElementById("goalInitialInput").value) || 0));
+      const deadline = document.getElementById("goalDeadlineInput").value || "";
+
+      if (!name) return;
+
+      state.goals = Array.isArray(state.goals) ? state.goals : [];
+
+      if (id) {
+        const idx = state.goals.findIndex((g) => g.id === id);
+        if (idx !== -1) {
+          state.goals[idx] = {
+            ...state.goals[idx],
+            icon,
+            name,
+            targetAmount,
+            currentAmount,
+            deadline
+          };
+        }
+        closeGoalModal();
+        await persistState({ toastText: `已更新目標「${name}」` });
+      } else {
+        state.goals.push({
+          id: generateId("goal"),
+          icon,
+          name,
+          targetAmount,
+          currentAmount,
+          deadline,
+          createdAt: Date.now()
+        });
+        closeGoalModal();
+        await persistState({ toastText: `已新增目標「${name}」` });
+      }
+    }
+
+    function openDeleteGoalModal(goalId) {
+      const goal = (state.goals || []).find((g) => g.id === goalId);
+      if (!goal) return;
+      pendingDeleteGoalId = goalId;
+      document.getElementById("deleteGoalSummary").textContent =
+        `目標「${goal.name}」目前累積 ${formatCurrency(goal.currentAmount)} / 目標 ${formatCurrency(goal.targetAmount)}。刪除後將從總資產進度移除。`;
+      const modal = document.getElementById("deleteGoalModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeDeleteGoalModal() {
+      pendingDeleteGoalId = null;
+      const modal = document.getElementById("deleteGoalModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    async function confirmDeleteGoal() {
+      if (!pendingDeleteGoalId) return;
+      const goal = (state.goals || []).find((g) => g.id === pendingDeleteGoalId);
+      const goalName = goal?.name || "目標";
+      state.goals = (state.goals || []).filter((g) => g.id !== pendingDeleteGoalId);
+      closeDeleteGoalModal();
+      await persistState({ toastText: `已刪除目標「${goalName}」` });
+    }
+
+    // Deposit / Withdrawal modal handlers
+    function openTxModal(goalId, type) {
+      const goal = (state.goals || []).find((g) => g.id === goalId);
+      if (!goal) return;
+
+      document.getElementById("txForm").reset();
+      document.getElementById("txGoalIdInput").value = goal.id;
+      document.getElementById("txTypeInput").value = type;
+
+      const isDeposit = type === "deposit";
+      document.getElementById("txModalTitle").textContent = isDeposit ? `存入「${goal.name}」` : `提領「${goal.name}」`;
+      document.getElementById("txGoalSubtitle").textContent =
+        `目前累積：${formatCurrency(goal.currentAmount)} / 目標：${formatCurrency(goal.targetAmount)}`;
+
+      const btn = document.getElementById("txSubmitBtn");
+      btn.textContent = isDeposit ? "確認存入" : "確認提領";
+      btn.className = isDeposit
+        ? "px-4 py-2 text-sm font-semibold rounded-xl bg-emerald-500 text-white hover:bg-emerald-600 cursor-pointer"
+        : "px-4 py-2 text-sm font-semibold rounded-xl bg-amber-600 text-white hover:bg-amber-700 cursor-pointer";
+
+      const modal = document.getElementById("txModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeTxModal() {
+      const modal = document.getElementById("txModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    function addQuickAmount(amt) {
+      const input = document.getElementById("txAmountInput");
+      const current = Number(input.value) || 0;
+      input.value = current + amt;
+    }
+
+    async function submitTransaction(e) {
+      e.preventDefault();
+      const goalId = document.getElementById("txGoalIdInput").value;
+      const type = document.getElementById("txTypeInput").value;
+      const amount = Math.round(Number(document.getElementById("txAmountInput").value) || 0);
+      const note = document.getElementById("txNoteInput").value.trim();
+
+      if (amount <= 0) return;
+
+      const goal = (state.goals || []).find((g) => g.id === goalId);
+      if (!goal) return;
+
+      const prevAmount = Number(goal.currentAmount) || 0;
+      const targetAmount = Number(goal.targetAmount) || 0;
+      let nextAmount = prevAmount;
+
+      if (type === "deposit") {
+        nextAmount = prevAmount + amount;
+      } else {
+        if (amount > prevAmount) {
+          showToast("提領金額不可超過目前累積金額");
+          return;
+        }
+        nextAmount = prevAmount - amount;
+      }
+
+      goal.currentAmount = nextAmount;
+
+      state.transactions = Array.isArray(state.transactions) ? state.transactions : [];
+      state.transactions.unshift({
+        id: generateId("tx"),
+        goalId: goal.id,
+        goalName: goal.name,
+        type,
+        amount,
+        note,
+        actor: getCurrentUserName(),
+        createdAt: Date.now()
+      });
+
+      const justReachedGoal = type === "deposit" && targetAmount > 0 && prevAmount < targetAmount && nextAmount >= targetAmount;
+
+      closeTxModal();
+      await persistState({
+        celebrate: justReachedGoal,
+        toastText: justReachedGoal
+          ? `恭喜達成目標「${goal.name}」！`
+          : `${type === "deposit" ? "已存入" : "已提領"} ${formatCurrency(amount)}`
+      });
+    }
+
+    // Expense modal handlers (automatically deducts from the specific payer's available salary balance)
+    function refreshExpenseSalaryPreview() {
+      const payer = document.getElementById("expensePayerSelect").value || getCurrentUserName();
+      const { remainingSalary } = getPersonSalarySummary(payer);
+      const previewEl = document.getElementById("expenseSalaryPreview");
+      previewEl.textContent = `「${payer}」目前可用薪資餘額：${formatCurrency(remainingSalary)}（儲存後僅扣減 ${payer} 的薪資餘額）`;
     }
 
     function openExpenseModal() {
-      const form = document.getElementById("expenseForm");
-      form.reset();
+      syncPersonSelects();
+      document.getElementById("expenseForm").reset();
       document.getElementById("expenseCategoryInput").value = "水電瓦斯";
-      document.getElementById("expensePayerInput").value = meta.nickname || "我";
-      const today = new Date();
-      const yyyy = today.getFullYear();
-      const mm = String(today.getMonth() + 1).padStart(2, "0");
-      const dd = String(today.getDate()).padStart(2, "0");
-      document.getElementById("expenseDateInput").value = `${yyyy}-${mm}-${dd}`;
+      document.getElementById("expensePayerSelect").value = getCurrentUserName();
+      document.getElementById("expenseDateInput").value = getTodayDateString();
+      refreshExpenseSalaryPreview();
 
       const modal = document.getElementById("expenseModal");
       modal.classList.remove("hidden");
       modal.classList.add("flex");
-      document.getElementById("expenseTitleInput").focus();
     }
 
     function closeExpenseModal() {
@@ -1192,55 +1777,65 @@
     function applyExpensePreset(title, category) {
       document.getElementById("expenseTitleInput").value = title;
       document.getElementById("expenseCategoryInput").value = category;
-      document.getElementById("expenseAmountInput").focus();
     }
 
-    function addQuickExpenseAmount(addVal) {
+    function addQuickExpenseAmount(amt) {
       const input = document.getElementById("expenseAmountInput");
-      const current = Number(input.value || 0);
-      input.value = current + Number(addVal);
+      const current = Number(input.value) || 0;
+      input.value = current + amt;
     }
 
-    async function submitExpense(event) {
-      event.preventDefault();
+    async function submitExpense(e) {
+      e.preventDefault();
       const title = document.getElementById("expenseTitleInput").value.trim();
       const category = document.getElementById("expenseCategoryInput").value || "其他";
-      const amount = Math.max(1, Math.floor(Number(document.getElementById("expenseAmountInput").value || 0)));
-      const payer = document.getElementById("expensePayerInput").value.trim() || meta.nickname || "我";
-      const date = document.getElementById("expenseDateInput").value || new Date().toISOString().slice(0, 10);
+      const amount = Math.round(Number(document.getElementById("expenseAmountInput").value) || 0);
+      const payer = document.getElementById("expensePayerSelect").value || getCurrentUserName();
+      const date = document.getElementById("expenseDateInput").value || getTodayDateString();
       const note = document.getElementById("expenseNoteInput").value.trim();
 
       if (!title || amount <= 0) return;
 
-      if (!Array.isArray(state.expenses)) {
-        state.expenses = [];
-      }
+      const { remainingSalary: beforeRemaining } = getPersonSalarySummary(payer);
+      const afterRemaining = beforeRemaining - amount;
 
+      state.expenses = Array.isArray(state.expenses) ? state.expenses : [];
       state.expenses.unshift({
-        id: `exp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        date,
-        payer,
-        category,
+        id: generateId("exp"),
         title,
+        category,
         amount,
+        payer,
+        date,
         note,
-        createdAt: new Date().toISOString()
+        createdAt: Date.now()
       });
 
+      document.getElementById("expensePersonFilter").value = payer;
+      document.getElementById("salaryPersonFilter").value = payer;
       closeExpenseModal();
-      await saveAllState();
-      showToast(`已記錄「${payer}」支付 ${title} ${formatCurrency(amount)}`);
+
+      const statusMsg = afterRemaining < 0
+        ? `已記支出「${title}」${formatCurrency(amount)}，已扣「${payer}」薪資（剩餘：${formatCurrency(afterRemaining)}，已超支）`
+        : `已記支出「${title}」${formatCurrency(amount)}，已扣「${payer}」薪資（剩餘：${formatCurrency(afterRemaining)}）`;
+
+      await persistState({ toastText: statusMsg });
     }
 
+    // Delete expense confirmation modal handlers (refunds that specific payer's salary balance)
     function openDeleteExpenseModal(expenseId) {
       const exp = (state.expenses || []).find((e) => e.id === expenseId);
       if (!exp) return;
       pendingDeleteExpenseId = expenseId;
 
+      const payer = (exp.payer || getCurrentUserName()).trim();
+      const { remainingSalary } = getPersonSalarySummary(payer);
+      const refundedRemaining = remainingSalary + (Number(exp.amount) || 0);
+
       document.getElementById("deleteExpenseSummary").textContent =
-        `${exp.payer || "成員"} 於 ${exp.date || "近期"} 記錄「${exp.title || "支出"}」（${exp.category || "其他"}）${formatCurrency(exp.amount)}（備註：${exp.note || "-"}）。`;
+        `日期：${exp.date || "-"} ｜ 付款人：${payer} ｜ 項目：${exp.title || ""}（${formatCurrency(exp.amount)}）`;
       document.getElementById("deleteExpenseImpact").textContent =
-        `移除後將從日常支出明細刪除 ${formatCurrency(exp.amount)}，不影響存錢目標儲蓄餘額。`;
+        `移除後將退回「${payer}」薪資扣款 ${formatCurrency(exp.amount)}，其可用薪資餘額由 ${formatCurrency(remainingSalary)} 回升至 ${formatCurrency(refundedRemaining)}。`;
 
       const modal = document.getElementById("deleteExpenseModal");
       modal.classList.remove("hidden");
@@ -1256,200 +1851,74 @@
 
     async function confirmDeleteExpense() {
       if (!pendingDeleteExpenseId) return;
-      const idx = (state.expenses || []).findIndex((e) => e.id === pendingDeleteExpenseId);
-      if (idx === -1) {
-        closeDeleteExpenseModal();
-        return;
-      }
-
-      const [removed] = state.expenses.splice(idx, 1);
+      const targetId = pendingDeleteExpenseId;
+      state.expenses = (state.expenses || []).filter((e) => e.id !== targetId);
       closeDeleteExpenseModal();
-      await saveAllState();
-      showToast(`已移除日常支出「${removed.title || "項目"}」${formatCurrency(removed.amount)}`);
+      await persistState({ toastText: "已移除支出並回算該使用者薪資餘額" });
     }
 
-    function openGoalModal(goalId = null) {
-      const form = document.getElementById("goalForm");
-      form.reset();
-      document.getElementById("goalIdInput").value = "";
-      document.getElementById("goalIconInput").value = "🎯";
-      document.getElementById("goalInitialInput").value = "0";
-      document.getElementById("goalInitialInput").disabled = false;
+    // Delete deposit/withdrawal transaction confirmation modal handlers
+    function openDeleteTxModal(txId) {
+      const tx = (state.transactions || []).find((t) => t.id === txId);
+      if (!tx) return;
+      pendingDeleteTxId = txId;
 
-      if (goalId) {
-        const goal = state.goals.find((g) => g.id === goalId);
-        if (!goal) return;
-        document.getElementById("goalModalTitle").textContent = "編輯存錢目標";
-        document.getElementById("goalIdInput").value = goal.id;
-        document.getElementById("goalIconInput").value = goal.icon || "🎯";
-        document.getElementById("goalNameInput").value = goal.name || "";
-        document.getElementById("goalTargetInput").value = goal.targetAmount || "";
-        document.getElementById("goalInitialInput").value = goal.currentAmount || 0;
-        document.getElementById("goalInitialInput").disabled = true;
-        document.getElementById("goalDeadlineInput").value = goal.deadline || "";
-      } else {
-        document.getElementById("goalModalTitle").textContent = "新增存錢目標";
-      }
+      const goal = (state.goals || []).find((g) => g.id === tx.goalId);
+      const amt = Number(tx.amount) || 0;
+      const delta = tx.type === "deposit" ? -amt : amt;
+      const currentGoalAmt = goal ? Number(goal.currentAmount) || 0 : 0;
+      const nextGoalAmt = Math.max(0, currentGoalAmt + delta);
 
-      const modal = document.getElementById("goalModal");
+      document.getElementById("deleteTxSummary").textContent =
+        `操作者：${tx.actor || getCurrentUserName()} ｜ 目標：${tx.goalName || "目標"} ｜ ${tx.type === "deposit" ? "存入" : "提領"} ${formatCurrency(amt)}`;
+      document.getElementById("deleteTxImpact").textContent = goal
+        ? `目標「${goal.name}」餘額將由 ${formatCurrency(currentGoalAmt)} 還原為 ${formatCurrency(nextGoalAmt)}。`
+        : "此筆紀錄將自歷史明細移除。";
+
+      const modal = document.getElementById("deleteTxModal");
       modal.classList.remove("hidden");
       modal.classList.add("flex");
     }
 
-    function closeGoalModal() {
-      const modal = document.getElementById("goalModal");
+    function closeDeleteTxModal() {
+      pendingDeleteTxId = null;
+      const modal = document.getElementById("deleteTxModal");
       modal.classList.add("hidden");
       modal.classList.remove("flex");
     }
 
-    async function saveGoal(event) {
-      event.preventDefault();
-      const id = document.getElementById("goalIdInput").value;
-      const icon = document.getElementById("goalIconInput").value.trim() || "🎯";
-      const name = document.getElementById("goalNameInput").value.trim();
-      const targetAmount = Math.max(1, Number(document.getElementById("goalTargetInput").value || 0));
-      const initialAmount = Math.max(0, Number(document.getElementById("goalInitialInput").value || 0));
-      const deadline = document.getElementById("goalDeadlineInput").value;
+    async function confirmDeleteTransaction() {
+      if (!pendingDeleteTxId) return;
+      const tx = (state.transactions || []).find((t) => t.id === pendingDeleteTxId);
+      if (!tx) return;
 
-      if (!name) return;
-
-      if (id) {
-        const goal = state.goals.find((g) => g.id === id);
-        if (goal) {
-          goal.icon = icon;
-          goal.name = name;
-          goal.targetAmount = targetAmount;
-          goal.deadline = deadline;
-          if (Number(goal.currentAmount) < targetAmount) {
-            state.celebratedGoalIds = state.celebratedGoalIds.filter((gid) => gid !== goal.id);
-          }
-        }
-      } else {
-        const newId = `goal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-        state.goals.push({
-          id: newId,
-          icon,
-          name,
-          targetAmount,
-          currentAmount: initialAmount,
-          deadline,
-          createdAt: new Date().toISOString()
-        });
-
-        if (initialAmount > 0) {
-          state.transactions.unshift({
-            id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            goalId: newId,
-            goalName: name,
-            type: "deposit",
-            amount: initialAmount,
-            note: "初始存入",
-            actor: meta.nickname || "我",
-            timeStr: new Date().toLocaleString("zh-Hant-TW")
-          });
-        }
+      const goal = (state.goals || []).find((g) => g.id === tx.goalId);
+      const amt = Number(tx.amount) || 0;
+      if (goal) {
+        const currentGoalAmt = Number(goal.currentAmount) || 0;
+        const delta = tx.type === "deposit" ? -amt : amt;
+        goal.currentAmount = Math.max(0, currentGoalAmt + delta);
       }
 
-      closeGoalModal();
-      await saveAllState();
-      checkCelebrations();
-      showToast(id ? "已更新存錢目標" : "已建立新存錢目標");
+      state.transactions = (state.transactions || []).filter((t) => t.id !== pendingDeleteTxId);
+      closeDeleteTxModal();
+      await persistState({ toastText: "已移除紀錄並回算目標餘額" });
     }
 
-    async function deleteGoal(goalId) {
-      state.goals = state.goals.filter((g) => g.id !== goalId);
-      state.celebratedGoalIds = state.celebratedGoalIds.filter((id) => id !== goalId);
-      await saveAllState();
-      showToast("已刪除存錢目標");
-    }
-
-    function openTxModal(goalId, type) {
-      const goal = state.goals.find((g) => g.id === goalId);
-      if (!goal) return;
-
-      document.getElementById("txForm").reset();
-      document.getElementById("txGoalIdInput").value = goal.id;
-      document.getElementById("txTypeInput").value = type;
-
-      const isDeposit = type === "deposit";
-      document.getElementById("txModalTitle").textContent = isDeposit ? "存入資金" : "提領資金";
-      document.getElementById("txGoalSubtitle").textContent =
-        `目標：${goal.icon || "🎯"} ${goal.name}（目前餘額：${formatCurrency(goal.currentAmount)}）`;
-
-      const btn = document.getElementById("txSubmitBtn");
-      btn.textContent = isDeposit ? "確認存入" : "確認提領";
-      btn.className = isDeposit
-        ? "px-4 py-2 text-sm font-semibold rounded-xl bg-emerald-500 text-white hover:bg-emerald-600 cursor-pointer"
-        : "px-4 py-2 text-sm font-semibold rounded-xl bg-amber-600 text-white hover:bg-amber-700 cursor-pointer";
-
-      const modal = document.getElementById("txModal");
-      modal.classList.remove("hidden");
-      modal.classList.add("flex");
-      document.getElementById("txAmountInput").focus();
-    }
-
-    function closeTxModal() {
-      const modal = document.getElementById("txModal");
-      modal.classList.add("hidden");
-      modal.classList.remove("flex");
-    }
-
-    function addQuickAmount(addVal) {
-      const input = document.getElementById("txAmountInput");
-      const current = Number(input.value || 0);
-      input.value = current + Number(addVal);
-    }
-
-    async function submitTransaction(event) {
-      event.preventDefault();
-      const goalId = document.getElementById("txGoalIdInput").value;
-      const type = document.getElementById("txTypeInput").value;
-      const amount = Math.max(1, Math.floor(Number(document.getElementById("txAmountInput").value || 0)));
-      const note = document.getElementById("txNoteInput").value.trim();
-
-      const goal = state.goals.find((g) => g.id === goalId);
-      if (!goal) return;
-
-      const current = Number(goal.currentAmount || 0);
-      if (type === "withdraw" && amount > current) {
-        showToast(`提領金額不能超過目前餘額（${formatCurrency(current)}）`);
-        return;
-      }
-
-      goal.currentAmount = type === "deposit" ? current + amount : current - amount;
-
-      if (type === "withdraw" && Number(goal.currentAmount) < Number(goal.targetAmount)) {
-        state.celebratedGoalIds = state.celebratedGoalIds.filter((id) => id !== goal.id);
-      }
-
-      state.transactions.unshift({
-        id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        goalId: goal.id,
-        goalName: goal.name,
-        type,
-        amount,
-        note,
-        actor: meta.nickname || "我",
-        timeStr: new Date().toLocaleString("zh-Hant-TW")
-      });
-
-      closeTxModal();
-      await saveAllState();
-      checkCelebrations();
-      showToast(type === "deposit" ? `已存入 ${formatCurrency(amount)}` : `已提領 ${formatCurrency(amount)}`);
-    }
-
+    // Shared room & sync settings modal handlers
     function buildInviteLink(roomId) {
       const url = new URL(window.location.href);
-      url.searchParams.set("room", roomId);
+      url.searchParams.set("room", sanitizeRoomId(roomId));
       return url.toString();
     }
 
     function openSyncModal() {
-      document.getElementById("nicknameInput").value = meta.nickname || "我";
+      document.getElementById("nicknameInput").value = getCurrentUserName();
       document.getElementById("roomIdInput").value = meta.roomId || "SAVE-DEFAULT";
       document.getElementById("inviteLinkInput").value = buildInviteLink(meta.roomId || "SAVE-DEFAULT");
-      document.getElementById("firebaseConfigInput").value = meta.firebaseConfigRaw || "";
+      document.getElementById("firebaseConfigInput").value = meta.firebaseConfig
+        ? JSON.stringify(meta.firebaseConfig, null, 2)
+        : "";
 
       const modal = document.getElementById("syncModal");
       modal.classList.remove("hidden");
@@ -1463,71 +1932,75 @@
     }
 
     function copyInviteLink() {
-      const roomVal = (document.getElementById("roomIdInput").value || meta.roomId || "SAVE-DEFAULT").trim().toUpperCase();
+      const roomVal = sanitizeRoomId(document.getElementById("roomIdInput").value || meta.roomId);
       const link = buildInviteLink(roomVal);
-      const input = document.getElementById("inviteLinkInput");
-      input.value = link;
-      input.select();
+      const inputEl = document.getElementById("inviteLinkInput");
+      inputEl.value = link;
+      inputEl.select();
+
       try {
         document.execCommand("copy");
-        showToast("已複製雙人共用邀請連結！");
-      } catch (_) {
+        showToast("已複製共用邀請連結");
+      } catch (err) {
         showToast("請手動複製邀請連結");
       }
     }
 
     async function saveSyncSettings() {
       const newNickname = document.getElementById("nicknameInput").value.trim() || "我";
-      const newRoomId = (document.getElementById("roomIdInput").value || "SAVE-DEFAULT").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
-      const rawConfig = document.getElementById("firebaseConfigInput").value.trim();
+      const newRoomId = sanitizeRoomId(document.getElementById("roomIdInput").value || "SAVE-DEFAULT");
+      const rawCfg = document.getElementById("firebaseConfigInput").value.trim();
 
-      if (rawConfig) {
+      let parsedCfg = null;
+      if (rawCfg) {
         try {
-          const parsed = parseFirebaseConfig(rawConfig);
-          if (!parsed || !parsed.projectId) {
-            showToast("Firebase Config 格式不正確，請確認包含 projectId");
-            return;
-          }
-        } catch (e) {
-          showToast("Firebase Config JSON 解析失敗，請檢查格式");
+          parsedCfg = JSON.parse(rawCfg);
+        } catch (err) {
+          showToast("Firebase Config JSON 格式有誤，請檢查括號與引號");
           return;
         }
       }
 
-      const roomChanged = newRoomId && newRoomId !== meta.roomId;
+      const roomChanged = newRoomId !== meta.roomId;
       meta.nickname = newNickname;
-      if (newRoomId) meta.roomId = newRoomId;
-      meta.firebaseConfigRaw = rawConfig;
-      persistMeta();
+      meta.roomId = newRoomId;
+      meta.firebaseConfig = parsedCfg;
+      saveMeta();
 
-      const url = new URL(window.location.href);
-      url.searchParams.set("room", meta.roomId);
-      window.history.replaceState({}, "", url.toString());
+      try {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set("room", meta.roomId);
+        window.history.replaceState({}, "", nextUrl.toString());
+      } catch (e) {
+        console.warn("更新網址參數略過", e);
+      }
+
+      if (roomChanged) {
+        state = loadLocalRoomData(meta.roomId);
+      }
+
+      document.getElementById("salaryPersonFilter").value = newNickname;
+      document.getElementById("expensePersonFilter").value = newNickname;
 
       setupBroadcastChannel();
-      if (roomChanged) {
-        loadLocalState();
-      }
+      await connectFirestoreIfConfigured();
       renderAll();
-      await connectCloudIfConfigured();
-      if (isCloudConnected) {
-        await saveAllState();
-      }
       closeSyncModal();
-      showToast("已儲存帳本與同步設定");
+      showToast(`已更新使用者為「${newNickname}」並同步帳本 ${meta.roomId}`);
     }
 
     async function clearFirebaseConfig() {
-      meta.firebaseConfigRaw = "";
+      meta.firebaseConfig = null;
       document.getElementById("firebaseConfigInput").value = "";
-      persistMeta();
-      await connectCloudIfConfigured();
+      saveMeta();
+      await connectFirestoreIfConfigured();
       showToast("已清除雲端設定，改為本機同步");
     }
 
+    // Export / Import JSON backup
     function exportData() {
       const payload = {
-        app: "piggy-shared-tracker",
+        app: "阿欣撲滿",
         exportedAt: new Date().toISOString(),
         roomId: meta.roomId,
         data: state
@@ -1536,58 +2009,45 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `piggy-${meta.roomId.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `piggy-${meta.roomId}-${getTodayDateString()}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast("已匯出 JSON 備份檔");
+      showToast("已匯出帳本備份 JSON");
     }
 
-    function importData(event) {
-      const file = event.target.files && event.target.files[0];
-      event.target.value = "";
+    async function importData(event) {
+      const file = event.target.files?.[0];
       if (!file) return;
 
-      const reader = new FileReader();
-      reader.onload = async (e) => {
-        try {
-          const parsed = JSON.parse(e.target.result);
-          const source = parsed && parsed.data ? parsed.data : parsed;
-          if (!source || !Array.isArray(source.goals) || !Array.isArray(source.transactions)) {
-            showToast("JSON 格式不符，無法還原");
-            return;
-          }
-          state = {
-            goals: source.goals,
-            transactions: source.transactions,
-            expenses: Array.isArray(source.expenses) ? source.expenses : [],
-            celebratedGoalIds: Array.isArray(source.celebratedGoalIds) ? source.celebratedGoalIds : []
-          };
-          await saveAllState();
-          checkCelebrations();
-          showToast("已成功還原帳本資料");
-        } catch (err) {
-          showToast("讀取 JSON 檔案失敗，請確認檔案內容");
-        }
-      };
-      reader.readAsText(file);
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const rawState = parsed.data || parsed;
+        state = normalizeState({
+          ...rawState,
+          updatedAt: Date.now()
+        });
+        await persistState({ toastText: "已匯入並還原帳本資料" });
+      } catch (err) {
+        console.error("匯入失敗:", err);
+        showToast("匯入檔案格式不正確");
+      } finally {
+        event.target.value = "";
+      }
     }
 
-    async function initApp() {
-      loadMeta();
-      loadLocalState();
-      setupBroadcastChannel();
-      renderAll();
-      checkCelebrations();
-      await connectCloudIfConfigured();
-    }
-
-    window.addEventListener("firebase-sdk-ready", () => {
-      if (meta.firebaseConfigRaw && !isCloudConnected) {
-        connectCloudIfConfigured();
+    window.addEventListener("DOMContentLoaded", async () => {
+      try {
+        loadMeta();
+        state = loadLocalRoomData(meta.roomId);
+        setupBroadcastChannel();
+        renderAll();
+        await connectFirestoreIfConfigured();
+      } catch (err) {
+        console.error("初始化帳本發生錯誤:", err);
+        showToast("初始化發生錯誤，已載入預設狀態");
       }
     });
-
-    initApp();
   </script>
 </body>
 </html>
