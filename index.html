@@ -181,6 +181,24 @@
       </div>
     </section>
 
+    <!-- 存錢目標列表（置於薪資收入帳戶上方） -->
+    <section class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <h2 class="text-lg font-bold text-[#1C221E]">我的存錢目標</h2>
+          <span id="goalCountBadge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#F1EEE7] text-[#1C221E] border border-stone-200/80 tabular-nums">0</span>
+        </div>
+
+        <div class="inline-flex rounded-xl bg-[#F1EEE7] p-1 text-xs font-medium border border-stone-200/70">
+          <button type="button" data-filter="all" onclick="setFilter('all')" class="filter-btn px-3 py-1.5 rounded-lg bg-white text-[#1C221E] shadow-2xs cursor-pointer">全部</button>
+          <button type="button" data-filter="active" onclick="setFilter('active')" class="filter-btn px-3 py-1.5 rounded-lg text-[#646D67] hover:text-[#1C221E] cursor-pointer">進行中</button>
+          <button type="button" data-filter="completed" onclick="setFilter('completed')" class="filter-btn px-3 py-1.5 rounded-lg text-[#646D67] hover:text-[#1C221E] cursor-pointer">已達成</button>
+        </div>
+      </div>
+
+      <div id="goalsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
     <!-- 薪資收入與可用餘額區塊（每人薪資獨立計算） -->
     <section class="bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-warmCard space-y-5">
       <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -242,24 +260,6 @@
           <tbody id="salariesBody" class="divide-y divide-stone-100"></tbody>
         </table>
       </div>
-    </section>
-
-    <!-- 存錢目標列表 -->
-    <section class="space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-2">
-          <h2 class="text-lg font-bold text-[#1C221E]">我的存錢目標</h2>
-          <span id="goalCountBadge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#F1EEE7] text-[#1C221E] border border-stone-200/80 tabular-nums">0</span>
-        </div>
-
-        <div class="inline-flex rounded-xl bg-[#F1EEE7] p-1 text-xs font-medium border border-stone-200/70">
-          <button type="button" data-filter="all" onclick="setFilter('all')" class="filter-btn px-3 py-1.5 rounded-lg bg-white text-[#1C221E] shadow-2xs cursor-pointer">全部</button>
-          <button type="button" data-filter="active" onclick="setFilter('active')" class="filter-btn px-3 py-1.5 rounded-lg text-[#646D67] hover:text-[#1C221E] cursor-pointer">進行中</button>
-          <button type="button" data-filter="completed" onclick="setFilter('completed')" class="filter-btn px-3 py-1.5 rounded-lg text-[#646D67] hover:text-[#1C221E] cursor-pointer">已達成</button>
-        </div>
-      </div>
-
-      <div id="goalsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
     </section>
 
     <!-- 日常支出總覽與明細（依付款人獨立分算） -->
@@ -696,8 +696,8 @@
     let toastTimer = null;
 
     let meta = {
-      roomId: "OUR-TRIP-2026",
-      nickname: "傑森",
+      roomId: "SAVE-DEFAULT",
+      nickname: "我",
       firebaseConfig: null
     };
 
@@ -769,137 +769,6 @@
       toastTimer = setTimeout(() => {
         el.classList.add("hidden");
       }, 3200);
-    }
-
-    // Build initial preview data when a room is opened for the first time with no records
-    function createInitialPreviewData() {
-      const now = Date.now();
-      const monthPrefix = getCurrentMonthKey();
-      return {
-        goals: [
-          {
-            id: "goal_japan_2026",
-            icon: "✈️",
-            name: "2026 關西自由行基金",
-            targetAmount: 80000,
-            currentAmount: 52000,
-            deadline: "2026-08-15",
-            createdAt: now - 86400000 * 14
-          },
-          {
-            id: "goal_emergency_fund",
-            icon: "🛡️",
-            name: "家庭緊急預備金",
-            targetAmount: 100000,
-            currentAmount: 100000,
-            deadline: "2026-06-30",
-            createdAt: now - 86400000 * 30
-          },
-          {
-            id: "goal_home_appliance",
-            icon: "🏠",
-            name: "居家家電升級撲滿",
-            targetAmount: 45000,
-            currentAmount: 18500,
-            deadline: "2026-12-20",
-            createdAt: now - 86400000 * 7
-          }
-        ],
-        salaries: [
-          {
-            id: "sal_jason_1",
-            recipient: "傑森",
-            title: "月薪",
-            amount: 48000,
-            date: `${monthPrefix}-05`,
-            note: "本月薪資入帳",
-            createdAt: now - 86400000 * 6
-          },
-          {
-            id: "sal_axin_1",
-            recipient: "阿欣",
-            title: "月薪",
-            amount: 42000,
-            date: `${monthPrefix}-05`,
-            note: "阿欣本月薪資入帳",
-            createdAt: now - 86400000 * 6
-          },
-          {
-            id: "sal_axin_2",
-            recipient: "阿欣",
-            title: "獎金／分紅",
-            amount: 6000,
-            date: `${monthPrefix}-06`,
-            note: "專案績效獎金",
-            createdAt: now - 86400000 * 3
-          }
-        ],
-        expenses: [
-          {
-            id: "exp_1",
-            payer: "傑森",
-            category: "水電瓦斯",
-            title: "電費",
-            amount: 2150,
-            date: `${monthPrefix}-04`,
-            note: "雙月電費帳單",
-            createdAt: now - 86400000 * 5
-          },
-          {
-            id: "exp_2",
-            payer: "傑森",
-            category: "日常採買",
-            title: "日用品",
-            amount: 1680,
-            date: `${monthPrefix}-06`,
-            note: "好市多與全聯補給",
-            createdAt: now - 86400000 * 2
-          },
-          {
-            id: "exp_3",
-            payer: "阿欣",
-            category: "居住帳單",
-            title: "網路費",
-            amount: 999,
-            date: `${monthPrefix}-03`,
-            note: "家用光纖網路",
-            createdAt: now - 86400000 * 4
-          },
-          {
-            id: "exp_4",
-            payer: "阿欣",
-            category: "餐飲外食",
-            title: "週末晚餐",
-            amount: 1260,
-            date: `${monthPrefix}-07`,
-            note: "兩人一起吃晚餐",
-            createdAt: now - 86400000 * 1
-          }
-        ],
-        transactions: [
-          {
-            id: "tx_1",
-            goalId: "goal_japan_2026",
-            goalName: "2026 關西自由行基金",
-            type: "deposit",
-            amount: 12000,
-            actor: "傑森",
-            note: "發薪日轉入旅遊撲滿",
-            createdAt: now - 86400000 * 4
-          },
-          {
-            id: "tx_2",
-            goalId: "goal_home_appliance",
-            goalName: "居家家電升級撲滿",
-            type: "deposit",
-            amount: 8500,
-            actor: "阿欣",
-            note: "獎金撥入家電基金",
-            createdAt: now - 86400000 * 2
-          }
-        ],
-        updatedAt: now
-      };
     }
 
     // Gather known user names across current user, salaries, expenses, and transactions
@@ -995,8 +864,8 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           meta = {
-            roomId: sanitizeRoomId(parsed.roomId || "OUR-TRIP-2026"),
-            nickname: (parsed.nickname || "傑森").trim() || "傑森",
+            roomId: sanitizeRoomId(parsed.roomId || "SAVE-DEFAULT"),
+            nickname: (parsed.nickname || "我").trim() || "我",
             firebaseConfig: parsed.firebaseConfig || null
           };
         }
@@ -1038,26 +907,18 @@
       try {
         const raw = localStorage.getItem(getLocalRoomKey(roomId));
         if (raw) {
-          const parsed = normalizeState(JSON.parse(raw));
-          const hasAnyRecords =
-            parsed.goals.length > 0 ||
-            parsed.salaries.length > 0 ||
-            parsed.expenses.length > 0 ||
-            parsed.transactions.length > 0;
-          if (hasAnyRecords) {
-            return parsed;
-          }
+          return normalizeState(JSON.parse(raw));
         }
       } catch (e) {
         console.warn("讀取本機帳本失敗", e);
       }
-      const seeded = createInitialPreviewData();
-      try {
-        localStorage.setItem(getLocalRoomKey(roomId), JSON.stringify(seeded));
-      } catch (e) {
-        console.warn("寫入預設預覽資料失敗", e);
-      }
-      return seeded;
+      return {
+        goals: [],
+        transactions: [],
+        expenses: [],
+        salaries: [],
+        updatedAt: Date.now()
+      };
     }
 
     function saveLocalRoomData(roomId = meta.roomId) {
