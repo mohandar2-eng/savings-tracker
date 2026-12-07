@@ -1,1542 +1,1009 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>小豬撲滿｜個人存錢目標追蹤器</title>
-    <!-- 引入 Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- 引入 Google Fonts (Noto Sans TC & Inter) -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
-    <!-- 引入 Canvas Confetti 實現達成目標慶祝動畫 -->
-    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
-    
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
-                    },
-                    colors: {
-                        brand: {
-                            50: '#ecfdf5',
-                            100: '#d1fae5',
-                            200: '#a7f3d0',
-                            300: '#6ee7b7',
-                            400: '#34d399',
-                            500: '#10b981',
-                            600: '#059669',
-                            700: '#047857',
-                            800: '#065f46',
-                            900: '#064e3b',
-                        }
-                    }
-                }
-            }
-        }
-    </script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>阿欣存錢 — 多人同步存錢目標追蹤</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      getDoc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    window.__FIREBASE_SDK__ = {
+      initializeApp,
+      getFirestore,
+      doc,
+      setDoc,
+      getDoc,
+      onSnapshot
+    };
+    window.dispatchEvent(new Event("firebase-sdk-ready"));
+  </script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .modal-backdrop {
+      background-color: rgba(15, 23, 42, 0.5);
+      backdrop-filter: blur(2px);
+    }
+  </style>
 </head>
-<body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-brand-200 selection:text-brand-900 min-h-screen flex flex-col">
-
-    <!-- 頂部導覽列 -->
-    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
-            <div class="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
-                <div class="w-9 h-9 sm:w-10 sm:h-10 bg-brand-500 text-white rounded-xl flex items-center justify-center shadow-sm shadow-brand-200 shrink-0">
-                    <!-- 撲滿 SVG 圖示 -->
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 sm:h-6 sm:w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                </div>
-                <div class="min-w-0">
-                    <div class="flex items-center space-x-2">
-                        <h1 class="text-base sm:text-xl font-bold text-slate-800 tracking-tight truncate">小豬撲滿</h1>
-                        <!-- 共用帳本連線狀態指示燈 -->
-                        <button onclick="openSyncModal()" id="syncStatusBadge" class="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition shrink-0" title="點擊管理共用帳本與同步設定">
-                            <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-                            <span id="syncStatusText">本機同步</span>
-                        </button>
-                    </div>
-                    <p class="text-xs text-slate-500 hidden sm:block truncate">
-                        帳本：<span id="headerRoomCode" class="font-mono font-semibold text-slate-700">SAVE-DEFAULT</span>
-                        ｜暱稱：<span id="headerUserName" class="font-medium text-brand-700">我</span>
-                    </p>
-                </div>
-            </div>
-
-            <!-- 備份與新增按鈕區 -->
-            <div class="flex items-center space-x-1.5 sm:space-x-2.5 shrink-0">
-                <!-- 切換 / 加入共用帳本按鈕 -->
-                <button onclick="openSyncModal()" title="共用帳本與雲端同步設定" class="p-2 sm:px-3 sm:py-2 text-sm font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200/70 rounded-xl transition flex items-center space-x-1.5">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                    </svg>
-                    <span class="hidden md:inline">共用帳本</span>
-                </button>
-                <button onclick="exportData()" title="匯出 JSON 備份" class="p-2 sm:px-3 sm:py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center space-x-1.5">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                    </svg>
-                    <span class="hidden lg:inline">匯出備份</span>
-                </button>
-                <label title="匯入 JSON 備份" class="cursor-pointer p-2 sm:px-3 sm:py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center space-x-1.5">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                    </svg>
-                    <span class="hidden lg:inline">匯入還原</span>
-                    <input type="file" id="importFileInput" accept=".json" class="hidden" onchange="importData(event)">
-                </label>
-                <button onclick="openGoalModal()" class="px-3 py-2 sm:px-4 sm:py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 active:scale-95 rounded-xl shadow-sm shadow-brand-200 transition flex items-center space-x-1.5">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-                    </svg>
-                    <span>新增目標</span>
-                </button>
-            </div>
+<body class="min-h-screen flex flex-col">
+  <!-- 頂部導覽列 -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center text-xl shadow-sm">
+          🐷
         </div>
-    </header>
-
-    <!-- 主要內容區 -->
-    <main class="flex-grow max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
-        
-        <!-- 1. 總覽儀表板 -->
-        <section aria-label="總覽儀表板" class="bg-white rounded-2xl p-6 sm:p-8 shadow-sm border border-slate-100">
-            <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-6">
-                <div>
-                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-brand-50 text-brand-700 mb-2">
-                        總資產累積進度
-                    </span>
-                    <div class="flex items-baseline space-x-3">
-                        <h2 id="totalSavedDisplay" class="text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight">NT$ 0</h2>
-                        <span class="text-sm sm:text-base text-slate-500 font-medium">/ 目標 <span id="totalTargetDisplay" class="text-slate-700 font-semibold">NT$ 0</span></span>
-                    </div>
-                </div>
-
-                <!-- 統計數據卡片組 -->
-                <div class="grid grid-cols-3 gap-3 sm:gap-6 bg-slate-50 p-3.5 sm:p-4 rounded-xl border border-slate-100">
-                    <div>
-                        <p class="text-xs text-slate-500 mb-0.5">整體達成率</p>
-                        <p id="overallPercentageDisplay" class="text-lg sm:text-xl font-bold text-brand-600">0%</p>
-                    </div>
-                    <div class="border-l border-slate-200 pl-3 sm:pl-6">
-                        <p class="text-xs text-slate-500 mb-0.5">距離總目標</p>
-                        <p id="remainingAmountDisplay" class="text-lg sm:text-xl font-bold text-slate-700">NT$ 0</p>
-                    </div>
-                    <div class="border-l border-slate-200 pl-3 sm:pl-6">
-                        <p class="text-xs text-slate-500 mb-0.5">已達成目標</p>
-                        <p id="completedGoalsCountDisplay" class="text-lg sm:text-xl font-bold text-amber-500">0 / 0</p>
-                    </div>
-                </div>
-            </div>
-
-            <!-- 整體進度條 -->
-            <div class="w-full bg-slate-100 rounded-full h-3.5 overflow-hidden p-0.5">
-                <div id="overallProgressBar" class="bg-gradient-to-r from-brand-400 to-brand-600 h-2.5 rounded-full transition-all duration-700 ease-out" style="width: 0%"></div>
-            </div>
-        </section>
-
-        <!-- 2. 存錢目標列表區 -->
-        <section aria-label="存錢目標列表">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
-                <h3 class="text-lg font-bold text-slate-800 flex items-center space-x-2">
-                    <span>我的存錢目標</span>
-                    <span id="goalCountBadge" class="px-2 py-0.5 text-xs font-semibold bg-slate-200 text-slate-700 rounded-full">0</span>
-                </h3>
-                
-                <!-- 篩選標籤 -->
-                <div class="flex space-x-1 bg-slate-200/70 p-1 rounded-xl self-start sm:self-auto">
-                    <button onclick="setFilter('all')" id="filter-all" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-800 shadow-sm transition">全部</button>
-                    <button onclick="setFilter('active')" id="filter-active" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">進行中</button>
-                    <button onclick="setFilter('completed')" id="filter-completed" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">已達成</button>
-                </div>
-            </div>
-
-            <!-- 目標卡片網格 -->
-            <div id="goalsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                <!-- 動態渲染目標卡片 -->
-            </div>
-
-            <!-- 空狀態提示 -->
-            <div id="emptyState" class="hidden bg-white rounded-2xl p-12 text-center border border-dashed border-slate-300">
-                <div class="w-16 h-16 bg-brand-50 text-brand-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                    </svg>
-                </div>
-                <h4 class="text-base font-bold text-slate-800 mb-1">目前還沒有存錢目標</h4>
-                <p class="text-sm text-slate-500 mb-5">設定您的第一個夢想基金，開始累積財富吧！</p>
-                <button onclick="openGoalModal()" class="px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-sm transition">
-                    立即建立目標
-                </button>
-            </div>
-        </section>
-
-        <!-- 3. 近期存提款紀錄明細 -->
-        <section aria-label="近期存提款紀錄" class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
-            <div class="flex items-center justify-between mb-4">
-                <h3 class="text-lg font-bold text-slate-800">近期存提款紀錄</h3>
-                <span class="text-xs text-slate-400">顯示最近 20 筆操作</span>
-            </div>
-            
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse">
-                    <thead>
-                        <tr class="border-b border-slate-100 text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                            <th class="py-3 px-2">時間</th>
-                            <th class="py-3 px-2">操作者</th>
-                            <th class="py-3 px-2">目標名稱</th>
-                            <th class="py-3 px-2">類型</th>
-                            <th class="py-3 px-2">備註</th>
-                            <th class="py-3 px-2 text-right">金額</th>
-                        </tr>
-                    </thead>
-                    <tbody id="transactionsList" class="divide-y divide-slate-100 text-sm">
-                        <!-- 動態渲染交易紀錄 -->
-                    </tbody>
-                </table>
-            </div>
-            <div id="emptyTransactions" class="hidden py-8 text-center text-sm text-slate-400">
-                尚無任何存提款紀錄
-            </div>
-        </section>
-
-    </main>
-
-    <!-- 頁尾 -->
-    <footer class="max-w-6xl w-full mx-auto px-4 py-6 text-center text-xs text-slate-400">
-        支援多人共用帳本即時同步｜設定雲端資料庫後可跨手機與電腦同步儲蓄進度
-    </footer>
-
-    <!-- ========================================== -->
-    <!-- Modal 1: 新增 / 編輯存錢目標 Modal -->
-    <!-- ========================================== -->
-    <div id="goalModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 transition-opacity">
-        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-100 transform transition-all">
-            <div class="flex items-center justify-between mb-5">
-                <h3 id="goalModalTitle" class="text-lg font-bold text-slate-800">新增存錢目標</h3>
-                <button onclick="closeGoalModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
-            </div>
-
-            <form id="goalForm" onsubmit="handleGoalSubmit(event)" class="space-y-4">
-                <input type="hidden" id="goalId">
-                
-                <!-- 選擇圖示與主題色 -->
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">選擇代表圖示</label>
-                    <div id="iconSelector" class="grid grid-cols-6 gap-2">
-                        <!-- 由 JS 動態生成選項 -->
-                    </div>
-                    <input type="hidden" id="goalIcon" value="💰">
-                </div>
-
-                <div>
-                    <label for="goalName" class="block text-xs font-semibold text-slate-600 mb-1">目標名稱 <span class="text-rose-500">*</span></label>
-                    <input type="text" id="goalName" required placeholder="例如：緊急預備金、日本旅遊基金" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition">
-                </div>
-
-                <div>
-                    <label for="goalTarget" class="block text-xs font-semibold text-slate-600 mb-1">目標金額 (NT$) <span class="text-rose-500">*</span></label>
-                    <input type="number" id="goalTarget" required min="1" step="1" placeholder="例如：100000" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition">
-                </div>
-
-                <div id="initialAmountGroup">
-                    <label for="goalInitial" class="block text-xs font-semibold text-slate-600 mb-1">初始已存金額 (選填)</label>
-                    <input type="number" id="goalInitial" min="0" step="1" placeholder="0" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition">
-                </div>
-
-                <div>
-                    <label for="goalDeadline" class="block text-xs font-semibold text-slate-600 mb-1">預計達成日期 (選填)</label>
-                    <input type="date" id="goalDeadline" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition">
-                </div>
-
-                <div class="pt-3 flex items-center justify-end space-x-2">
-                    <button type="button" onclick="closeGoalModal()" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">取消</button>
-                    <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-sm transition">儲存目標</button>
-                </div>
-            </form>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg font-bold text-slate-900">小豬撲滿</h1>
+            <span id="syncBadge" class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+              <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-500"></span>
+              <span id="syncLabel">本機同步</span>
+            </span>
+          </div>
+          <p class="text-xs text-slate-500">
+            帳本：<span id="headerRoomId" class="font-mono font-semibold text-slate-700">SAVE-DEFAULT</span>
+            ｜ 暱稱：<span id="headerNickname" class="font-semibold text-slate-700">我</span>
+          </p>
         </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onclick="openSyncModal()"
+          class="px-3 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+        >
+          👥 共用帳本
+        </button>
+        <button
+          type="button"
+          onclick="exportData()"
+          class="px-3 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+        >
+          ⬇️ 匯出備份
+        </button>
+        <label class="px-3 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition cursor-pointer">
+          ⬆️ 匯入還原
+          <input type="file" id="importFileInput" accept=".json" class="hidden" onchange="importData(event)" />
+        </label>
+        <button
+          type="button"
+          onclick="openGoalModal()"
+          class="px-3.5 py-2 text-sm font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm transition cursor-pointer"
+        >
+          + 新增目標
+        </button>
+      </div>
     </div>
+  </header>
 
-    <!-- ========================================== -->
-    <!-- Modal 2: 存入 / 提領操作 Modal -->
-    <!-- ========================================== -->
-    <div id="txModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 transition-opacity">
-        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-100">
-            <div class="flex items-center justify-between mb-4">
-                <div class="flex items-center space-x-2">
-                    <span id="txGoalIcon" class="text-2xl">💰</span>
-                    <div>
-                        <h3 id="txModalTitle" class="text-lg font-bold text-slate-800">存入資金</h3>
-                        <p id="txGoalName" class="text-xs text-slate-500">目標名稱</p>
-                    </div>
-                </div>
-                <button onclick="closeTxModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
-            </div>
-
-            <!-- 目前餘額資訊 -->
-            <div class="bg-slate-50 rounded-xl p-3 mb-4 flex justify-between items-center text-xs">
-                <span class="text-slate-500">目前累積存款</span>
-                <span id="txCurrentBalance" class="font-bold text-slate-800 text-sm">NT$ 0</span>
-            </div>
-
-            <form id="txForm" onsubmit="handleTxSubmit(event)" class="space-y-4">
-                <input type="hidden" id="txGoalId">
-                <input type="hidden" id="txType" value="deposit">
-
-                <!-- 切換存入/提領標籤 -->
-                <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
-                    <button type="button" id="btnTypeDeposit" onclick="setTxType('deposit')" class="py-2 text-sm font-semibold rounded-lg bg-brand-600 text-white shadow-sm transition">
-                        ＋ 存入資金
-                    </button>
-                    <button type="button" id="btnTypeWithdraw" onclick="setTxType('withdraw')" class="py-2 text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
-                        － 提領資金
-                    </button>
-                </div>
-
-                <div>
-                    <label for="txAmount" class="block text-xs font-semibold text-slate-600 mb-1">金額 (NT$) <span class="text-rose-500">*</span></label>
-                    <input type="number" id="txAmount" required min="1" step="1" placeholder="輸入金額" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition">
-                    
-                    <!-- 快速金額按鈕 -->
-                    <div class="flex flex-wrap gap-1.5 mt-2">
-                        <button type="button" onclick="addQuickAmount(500)" class="px-2.5 py-1 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition">+500</button>
-                        <button type="button" onclick="addQuickAmount(1000)" class="px-2.5 py-1 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition">+1,000</button>
-                        <button type="button" onclick="addQuickAmount(5000)" class="px-2.5 py-1 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition">+5,000</button>
-                        <button type="button" onclick="addQuickAmount(10000)" class="px-2.5 py-1 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition">+10,000</button>
-                    </div>
-                </div>
-
-                <div>
-                    <label for="txNote" class="block text-xs font-semibold text-slate-600 mb-1">備註說明 (選填)</label>
-                    <input type="text" id="txNote" placeholder="例如：發薪日固定儲蓄、省下飲料錢" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition">
-                </div>
-
-                <div class="pt-2 flex items-center justify-end space-x-2">
-                    <button type="button" onclick="closeTxModal()" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">取消</button>
-                    <button type="submit" id="txSubmitBtn" class="px-5 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-sm transition">確認存入</button>
-                </div>
-            </form>
+  <!-- 主內容區 -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- 總覽儀表板 -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+        <div class="space-y-1">
+          <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+            總資產累積進度
+          </span>
+          <div class="flex items-baseline gap-2 flex-wrap">
+            <span id="totalSavedDisplay" class="text-3xl sm:text-4xl font-extrabold text-slate-900">NT$ 0</span>
+            <span id="totalTargetDisplay" class="text-sm sm:text-base text-slate-500">/ 目標 NT$ 0</span>
+          </div>
         </div>
-    </div>
 
-    <!-- ========================================== -->
-    <!-- Modal 3: 自訂確認刪除對話框 (取代 confirm()) -->
-    <!-- ========================================== -->
-    <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-100 text-center">
-            <div class="w-12 h-12 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-3">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                </svg>
-            </div>
-            <h4 class="text-base font-bold text-slate-800 mb-1">確定要刪除此存錢目標嗎？</h4>
-            <p id="confirmModalDesc" class="text-xs text-slate-500 mb-5">刪除後將無法復原該目標設定。</p>
-            <div class="flex justify-center space-x-3">
-                <button onclick="closeConfirmModal()" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">取消</button>
-                <button id="confirmDeleteBtn" class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-sm transition">確定刪除</button>
-            </div>
+        <div class="grid grid-cols-3 gap-4 sm:gap-8 bg-slate-50 rounded-xl p-4 border border-slate-100">
+          <div>
+            <p class="text-xs text-slate-500">整體達成率</p>
+            <p id="overallPercentDisplay" class="text-xl sm:text-2xl font-bold text-emerald-600 mt-0.5">0%</p>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500">距離總目標</p>
+            <p id="remainingAmountDisplay" class="text-xl sm:text-2xl font-bold text-slate-800 mt-0.5">NT$ 0</p>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500">已達成目標</p>
+            <p id="completedCountDisplay" class="text-xl sm:text-2xl font-bold text-indigo-600 mt-0.5">0 / 0</p>
+          </div>
         </div>
-    </div>
+      </div>
 
-    <!-- ========================================== -->
-    <!-- Modal 4: 多人共用帳本與雲端即時同步設定 Modal -->
-    <!-- ========================================== -->
-    <div id="syncModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto">
-        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-100 my-8">
-            <div class="flex items-center justify-between mb-4">
-                <div class="flex items-center space-x-2.5">
-                    <div class="w-9 h-9 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
-                        </svg>
-                    </div>
-                    <div>
-                        <h3 class="text-lg font-bold text-slate-800">多人共用帳本設定</h3>
-                        <p class="text-xs text-slate-500">與伴侶、家人或朋友即時同步儲蓄進度</p>
-                    </div>
-                </div>
-                <button onclick="closeSyncModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
-            </div>
-
-            <div class="space-y-4">
-                <!-- 1. 我的顯示名稱 -->
-                <div>
-                    <label for="syncUserNameInput" class="block text-xs font-semibold text-slate-700 mb-1">1. 我的顯示名稱（操作者標記）</label>
-                    <input type="text" id="syncUserNameInput" placeholder="例如：我、老公、老婆、小明" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition">
-                </div>
-
-                <!-- 2. 帳本房間代碼 -->
-                <div>
-                    <label for="syncRoomCodeInput" class="block text-xs font-semibold text-slate-700 mb-1">2. 帳本房間代碼（Room ID）</label>
-                    <div class="flex space-x-2">
-                        <input type="text" id="syncRoomCodeInput" placeholder="例如：SAVE-8492" class="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition">
-                        <button type="button" onclick="generateRandomRoomCode()" class="px-3 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition shrink-0">
-                            🎲 隨機產生
-                        </button>
-                    </div>
-                    <p class="text-[11px] text-slate-400 mt-1">輸入與對方相同的房間代碼，即可加入同一個存錢帳本。</p>
-                </div>
-
-                <!-- 一鍵複製邀請連結 -->
-                <div class="bg-brand-50/70 border border-brand-200/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div class="min-w-0">
-                        <p class="text-xs font-semibold text-brand-800">邀請夥伴加入此帳本</p>
-                        <p id="shareLinkPreview" class="text-[11px] text-brand-600 truncate font-mono">https://...</p>
-                    </div>
-                    <button type="button" onclick="copyShareLink()" class="px-3 py-1.5 text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white rounded-lg shadow-sm transition shrink-0">
-                        📋 複製分享連結
-                    </button>
-                </div>
-
-                <!-- 3. 跨裝置雲端同步 (Firebase Config) -->
-                <div class="border-t border-slate-100 pt-3">
-                    <div class="flex items-center justify-between mb-1.5">
-                        <label for="firebaseConfigInput" class="text-xs font-semibold text-slate-700">3. 跨裝置雲端同步設定（Firebase Config，選填）</label>
-                        <button type="button" onclick="toggleFirebaseGuide()" class="text-xs font-medium text-brand-600 hover:text-brand-700 underline">
-                            如何免費取得？
-                        </button>
-                    </div>
-                    
-                    <!-- 逐步設定教學折疊區 -->
-                    <div id="firebaseGuideBox" class="hidden mb-2.5 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600 space-y-1.5">
-                        <p class="font-bold text-slate-800">📌 3 分鐘免費開啟跨手機／電腦即時同步：</p>
-                        <ol class="list-decimal list-inside space-y-1 text-[11px] leading-relaxed">
-                            <li>前往 <a href="https://console.firebase.google.com/" target="_blank" rel="noopener" class="text-brand-600 underline font-medium">Firebase Console</a> 並登入 Google 帳號，點選「新增專案」。</li>
-                            <li>左側選單進入「建構 (Build) → <strong>Firestore Database</strong>」，點選「建立資料庫」，安全規則選擇「以測試模式啟動」。</li>
-                            <li>回到專案總覽，點擊網頁圖示 <code class="bg-slate-200 px-1 rounded">&lt;/&gt;</code> 註冊應用程式，複製 <code class="bg-slate-200 px-1 rounded">firebaseConfig = { ... }</code> 整段內容貼入下方框內即可！</li>
-                        </ol>
-                        <p class="text-[11px] text-slate-400">※ 若未填寫，系統會自動使用「同瀏覽器跨分頁即時同步」與本機離線儲存。</p>
-                    </div>
-
-                    <textarea id="firebaseConfigInput" rows="3" placeholder='貼上 Firebase Config JSON 或物件，例如：{"apiKey":"...","authDomain":"...","projectId":"..."}' class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition"></textarea>
-                </div>
-
-                <div class="pt-2 flex items-center justify-between">
-                    <button type="button" onclick="clearFirebaseConfig()" class="text-xs text-rose-500 hover:text-rose-700 font-medium">
-                        清除雲端設定（切回本機）
-                    </button>
-                    <div class="flex items-center space-x-2">
-                        <button type="button" onclick="closeSyncModal()" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">取消</button>
-                        <button type="button" onclick="saveSyncSettings()" class="px-5 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-sm transition">套用並連線</button>
-                    </div>
-                </div>
-            </div>
+      <div class="mt-5">
+        <div class="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden">
+          <div id="overallProgressBar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
         </div>
+      </div>
+    </section>
+
+    <!-- 存錢目標列表 -->
+    <section class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <h2 class="text-lg font-bold text-slate-900">我的存錢目標</h2>
+          <span id="goalCountBadge" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">0</span>
+        </div>
+
+        <div class="inline-flex rounded-lg bg-slate-200/70 p-1 text-xs font-medium">
+          <button type="button" data-filter="all" onclick="setFilter('all')" class="filter-btn px-3 py-1.5 rounded-md bg-white text-slate-900 shadow-sm cursor-pointer">全部</button>
+          <button type="button" data-filter="active" onclick="setFilter('active')" class="filter-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 cursor-pointer">進行中</button>
+          <button type="button" data-filter="completed" onclick="setFilter('completed')" class="filter-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 cursor-pointer">已達成</button>
+        </div>
+      </div>
+
+      <div id="goalsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- 近期存提款紀錄 -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-bold text-slate-900">近期存提款紀錄</h2>
+        <span class="text-xs text-slate-400">顯示最近 20 筆操作</span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-slate-200 text-slate-500 text-xs">
+              <th class="py-2.5 pr-4 font-semibold">時間</th>
+              <th class="py-2.5 px-4 font-semibold">操作者</th>
+              <th class="py-2.5 px-4 font-semibold">目標名稱</th>
+              <th class="py-2.5 px-4 font-semibold">類型</th>
+              <th class="py-2.5 px-4 font-semibold">備註</th>
+              <th class="py-2.5 pl-4 font-semibold text-right">金額</th>
+            </tr>
+          </thead>
+          <tbody id="transactionsBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="py-6 text-center text-xs text-slate-400">
+    支援多人共用帳本即時同步 ｜ 設定雲端資料庫後可跨手機與電腦同步儲存
+  </footer>
+
+  <!-- 新增 / 編輯目標 Modal -->
+  <div id="goalModal" class="fixed inset-0 z-50 hidden modal-backdrop items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="goalModalTitle" class="text-lg font-bold text-slate-900">新增存錢目標</h3>
+        <button type="button" onclick="closeGoalModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+
+      <form id="goalForm" onsubmit="saveGoal(event)" class="space-y-4">
+        <input type="hidden" id="goalIdInput" />
+
+        <div class="grid grid-cols-4 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">圖示</label>
+            <input type="text" id="goalIconInput" value="🎯" maxlength="4" class="w-full px-3 py-2 text-center text-lg border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div class="col-span-3">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">目標名稱 *</label>
+            <input type="text" id="goalNameInput" required placeholder="例如：日本旅遊基金" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">目標金額 (NT$) *</label>
+            <input type="number" id="goalTargetInput" required min="1" step="1" placeholder="50000" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">初始金額 (NT$)</label>
+            <input type="number" id="goalInitialInput" min="0" step="1" value="0" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">預計達成日期（選填）</label>
+          <input type="date" id="goalDeadlineInput" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeGoalModal()" class="px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer">取消</button>
+          <button type="submit" class="px-4 py-2 text-sm font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer">儲存目標</button>
+        </div>
+      </form>
     </div>
+  </div>
 
-    <!-- ========================================== -->
-    <!-- 全域提示訊息 Toast (取代 alert()) -->
-    <!-- ========================================== -->
-    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col space-y-2 pointer-events-none"></div>
+  <!-- 存入 / 提領 Modal -->
+  <div id="txModal" class="fixed inset-0 z-50 hidden modal-backdrop items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="txModalTitle" class="text-lg font-bold text-slate-900">存入資金</h3>
+        <button type="button" onclick="closeTxModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none cursor-pointer">&times;</button>
+      </div>
 
-    <!-- ========================================== -->
-    <!-- JavaScript 應用程式邏輯 (含多人即時同步引擎) -->
-    <!-- ========================================== -->
-    <script type="module">
-        // 動態載入 Firebase SDK (支援 Firestore 雲端即時同步)
-        import { initializeApp, getApps, deleteApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+      <form id="txForm" onsubmit="submitTransaction(event)" class="space-y-4">
+        <input type="hidden" id="txGoalIdInput" />
+        <input type="hidden" id="txTypeInput" />
 
-        // 儲存鍵值常數
-        const STORAGE_PREFIX = 'piggy_bank_room_v2_';
-        const SETTINGS_KEY = 'piggy_bank_sync_settings_v2';
+        <p id="txGoalSubtitle" class="text-xs text-slate-500"></p>
 
-        // 預設可用圖示清單
-        const AVAILABLE_ICONS = ['💰', '🛡️', '✈️', '🏠', '🚗', '💻', '🎓', '💍', '📈', '🎁', '🏥', '🏖️'];
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">金額 (NT$) *</label>
+          <input type="number" id="txAmountInput" required min="1" step="1" placeholder="1000" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <div class="flex flex-wrap gap-2 mt-2">
+            <button type="button" onclick="addQuickAmount(500)" class="px-2.5 py-1 text-xs rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">+500</button>
+            <button type="button" onclick="addQuickAmount(1000)" class="px-2.5 py-1 text-xs rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">+1,000</button>
+            <button type="button" onclick="addQuickAmount(3000)" class="px-2.5 py-1 text-xs rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">+3,000</button>
+            <button type="button" onclick="addQuickAmount(5000)" class="px-2.5 py-1 text-xs rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">+5,000</button>
+          </div>
+        </div>
 
-        // 同步與使用者設定狀態
-        let syncSettings = {
-            roomCode: 'SAVE-DEFAULT',
-            userName: '我',
-            firebaseConfig: null
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">備註（選填）</label>
+          <input type="text" id="txNoteInput" placeholder="例如：本月薪水轉入、省下外食費" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeTxModal()" class="px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer">取消</button>
+          <button type="submit" id="txSubmitBtn" class="px-4 py-2 text-sm font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer">確認存入</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 共用帳本設定 Modal -->
+  <div id="syncModal" class="fixed inset-0 z-50 hidden modal-backdrop items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">共用帳本與同步設定</h3>
+        <button type="button" onclick="closeSyncModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+
+      <div class="space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">我的顯示暱稱</label>
+            <input type="text" id="nicknameInput" placeholder="例如：我、另一半" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">共用帳本代碼 (Room ID)</label>
+            <input type="text" id="roomIdInput" placeholder="例如：OUR-TRIP-2026" class="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-slate-700">雙人共用邀請連結</span>
+            <button type="button" onclick="copyInviteLink()" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer">
+              複製邀請連結
+            </button>
+          </div>
+          <input type="text" id="inviteLinkInput" readonly class="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg text-slate-600" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">
+            Firebase Config JSON（選填，貼上後即可跨裝置雲端即時同步）
+          </label>
+          <textarea id="firebaseConfigInput" rows="5" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"...","messagingSenderId":"...","appId":"..."}' class="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+          <p class="text-[11px] text-slate-500 mt-1 leading-relaxed">
+            免費建立方式：前往 Firebase Console 建立專案 → 新增 Web 應用程式取得設定物件 → 開啟 Firestore Database（測試模式或允許讀寫）→ 貼上上方並儲存。未填寫時使用本機儲存與同瀏覽器跨分頁同步。
+          </p>
+        </div>
+      </div>
+
+      <div class="flex justify-between items-center pt-2 border-t border-slate-100">
+        <button type="button" onclick="clearFirebaseConfig()" class="text-xs text-rose-600 hover:underline cursor-pointer">清除雲端設定（改回本機）</button>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeSyncModal()" class="px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer">關閉</button>
+          <button type="button" onclick="saveSyncSettings()" class="px-4 py-2 text-sm font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer">儲存並連線</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_PREFIX = "piggy_shared_v1_";
+    const META_KEY = "piggy_shared_meta_v1";
+
+    let currentFilter = "all";
+    let broadcastChannel = null;
+    let firestoreUnsubscribe = null;
+    let isCloudConnected = false;
+
+    let meta = {
+      roomId: "SAVE-DEFAULT",
+      nickname: "我",
+      firebaseConfigRaw: ""
+    };
+
+    let state = {
+      goals: [],
+      transactions: [],
+      celebratedGoalIds: []
+    };
+
+    function loadMeta() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(META_KEY) || "{}");
+        if (saved.roomId) meta.roomId = saved.roomId.trim().toUpperCase();
+        if (saved.nickname) meta.nickname = saved.nickname.trim();
+        if (saved.firebaseConfigRaw) meta.firebaseConfigRaw = saved.firebaseConfigRaw.trim();
+      } catch (e) {
+        console.warn("讀取設定失敗", e);
+      }
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const roomParam = urlParams.get("room");
+      if (roomParam && roomParam.trim()) {
+        meta.roomId = roomParam.trim().toUpperCase();
+        persistMeta();
+      }
+    }
+
+    function persistMeta() {
+      localStorage.setItem(META_KEY, JSON.stringify(meta));
+    }
+
+    function getLocalStateKey() {
+      return `${STORAGE_PREFIX}${meta.roomId}`;
+    }
+
+    function loadLocalState() {
+      try {
+        const raw = localStorage.getItem(getLocalStateKey());
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state = {
+            goals: Array.isArray(parsed.goals) ? parsed.goals : [],
+            transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+            celebratedGoalIds: Array.isArray(parsed.celebratedGoalIds) ? parsed.celebratedGoalIds : []
+          };
+          return;
+        }
+      } catch (e) {
+        console.warn("讀取本機帳本失敗", e);
+      }
+      state = { goals: [], transactions: [], celebratedGoalIds: [] };
+    }
+
+    function saveLocalState() {
+      localStorage.setItem(getLocalStateKey(), JSON.stringify(state));
+      if (broadcastChannel) {
+        broadcastChannel.postMessage({ roomId: meta.roomId, data: state });
+      }
+    }
+
+    async function saveAllState() {
+      saveLocalState();
+      renderAll();
+
+      if (isCloudConnected && window.__FIREBASE_SDK__ && window.__FIRESTORE_DB__) {
+        try {
+          const { doc, setDoc } = window.__FIREBASE_SDK__;
+          const roomRef = doc(window.__FIRESTORE_DB__, "shared_ledgers", meta.roomId);
+          await setDoc(roomRef, {
+            ...state,
+            updatedAt: new Date().toISOString(),
+            updatedBy: meta.nickname
+          });
+        } catch (err) {
+          console.error("雲端同步寫入失敗：", err);
+        }
+      }
+    }
+
+    function setupBroadcastChannel() {
+      if (broadcastChannel) {
+        broadcastChannel.close();
+      }
+      if ("BroadcastChannel" in window) {
+        broadcastChannel = new BroadcastChannel(`piggy_room_${meta.roomId}`);
+        broadcastChannel.onmessage = (event) => {
+          if (event.data && event.data.roomId === meta.roomId && event.data.data) {
+            state = {
+              goals: Array.isArray(event.data.data.goals) ? event.data.data.goals : [],
+              transactions: Array.isArray(event.data.data.transactions) ? event.data.data.transactions : [],
+              celebratedGoalIds: Array.isArray(event.data.data.celebratedGoalIds) ? event.data.data.celebratedGoalIds : []
+            };
+            localStorage.setItem(getLocalStateKey(), JSON.stringify(state));
+            renderAll();
+          }
         };
+      }
+    }
 
-        // 應用程式帳本狀態
-        let appState = {
-            goals: [],
-            transactions: [],
-            updatedAt: null
-        };
+    function parseFirebaseConfig(rawText) {
+      if (!rawText || !rawText.trim()) return null;
+      let cleaned = rawText.trim();
+      cleaned = cleaned.replace(/^const\s+firebaseConfig\s*=\s*/, "").replace(/;$/, "").trim();
+      cleaned = cleaned.replace(/([{,\s])([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
+      return JSON.parse(cleaned);
+    }
 
-        let currentFilter = 'all'; // 'all' | 'active' | 'completed'
-        let firestoreDb = null;
-        let unsubscribeSnapshot = null;
-        let broadcastChannel = null;
-        let isRemoteUpdate = false;
+    async function connectCloudIfConfigured() {
+      if (firestoreUnsubscribe) {
+        firestoreUnsubscribe();
+        firestoreUnsubscribe = null;
+      }
+      isCloudConnected = false;
+      updateSyncStatusBadge();
 
-        // 初始化應用程式
-        document.addEventListener('DOMContentLoaded', async () => {
-            initSettingsFromStorageAndUrl();
-            initIconSelector();
-            updateHeaderSyncUI();
-            await connectRoomSync();
+      if (!meta.firebaseConfigRaw) return;
+      if (!window.__FIREBASE_SDK__) return;
+
+      try {
+        const config = parseFirebaseConfig(meta.firebaseConfigRaw);
+        if (!config || !config.projectId) {
+          throw new Error("缺少 projectId");
+        }
+
+        const { initializeApp, getFirestore, doc, getDoc, setDoc, onSnapshot } = window.__FIREBASE_SDK__;
+        const appName = `piggy_${config.projectId}_${meta.roomId}`;
+        const app = initializeApp(config, appName);
+        const db = getFirestore(app);
+        window.__FIRESTORE_DB__ = db;
+
+        const roomRef = doc(db, "shared_ledgers", meta.roomId);
+        const snap = await getDoc(roomRef);
+
+        if (!snap.exists() && (state.goals.length > 0 || state.transactions.length > 0)) {
+          await setDoc(roomRef, {
+            ...state,
+            updatedAt: new Date().toISOString(),
+            updatedBy: meta.nickname
+          });
+        }
+
+        firestoreUnsubscribe = onSnapshot(roomRef, (docSnap) => {
+          if (docSnap.exists()) {
+            const remote = docSnap.data();
+            state = {
+              goals: Array.isArray(remote.goals) ? remote.goals : [],
+              transactions: Array.isArray(remote.transactions) ? remote.transactions : [],
+              celebratedGoalIds: Array.isArray(remote.celebratedGoalIds) ? remote.celebratedGoalIds : []
+            };
+            localStorage.setItem(getLocalStateKey(), JSON.stringify(state));
+            renderAll();
+          }
         });
 
-        // 讀取同步設定與網址列 ?room= 參數
-        function initSettingsFromStorageAndUrl() {
-            try {
-                const saved = localStorage.getItem(SETTINGS_KEY);
-                if (saved) {
-                    const parsed = JSON.parse(saved);
-                    syncSettings.roomCode = parsed.roomCode || 'SAVE-DEFAULT';
-                    syncSettings.userName = parsed.userName || '我';
-                    syncSettings.firebaseConfig = parsed.firebaseConfig || null;
-                }
-            } catch (e) {
-                console.warn('讀取同步設定失敗:', e);
-            }
+        isCloudConnected = true;
+        updateSyncStatusBadge();
+      } catch (err) {
+        console.error("Firebase 連線失敗：", err);
+        isCloudConnected = false;
+        updateSyncStatusBadge("連線失敗");
+      }
+    }
 
-            // 檢查網址是否帶有 ?room=代碼
-            const urlParams = new URLSearchParams(window.location.search);
-            const urlRoom = urlParams.get('room');
-            if (urlRoom && urlRoom.trim()) {
-                syncSettings.roomCode = urlRoom.trim().toUpperCase();
-                saveSyncSettingsToStorage();
-            }
+    function updateSyncStatusBadge(customErrorLabel) {
+      const badge = document.getElementById("syncBadge");
+      const dot = document.getElementById("syncDot");
+      const label = document.getElementById("syncLabel");
+
+      if (customErrorLabel) {
+        badge.className = "inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800";
+        dot.className = "w-2 h-2 rounded-full bg-rose-500";
+        label.textContent = customErrorLabel;
+        return;
+      }
+
+      if (isCloudConnected) {
+        badge.className = "inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800";
+        dot.className = "w-2 h-2 rounded-full bg-emerald-500";
+        label.textContent = "雲端即時同步";
+      } else {
+        badge.className = "inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800";
+        dot.className = "w-2 h-2 rounded-full bg-amber-500";
+        label.textContent = "本機同步";
+      }
+    }
+
+    function formatCurrency(num) {
+      return `NT$ ${Number(num || 0).toLocaleString("zh-Hant-TW")}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function getDeadlineInfo(deadlineStr) {
+      if (!deadlineStr) return "";
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const target = new Date(deadlineStr + "T00:00:00");
+      const diffDays = Math.ceil((target - today) / (1000 * 60 * 60 * 24));
+      if (diffDays < 0) return `已逾期 ${Math.abs(diffDays)} 天（${deadlineStr}）`;
+      if (diffDays === 0) return `今天到期（${deadlineStr}）`;
+      return `剩餘 ${diffDays} 天（${deadlineStr}）`;
+    }
+
+    function setFilter(filter) {
+      currentFilter = filter;
+      document.querySelectorAll(".filter-btn").forEach((btn) => {
+        if (btn.dataset.filter === filter) {
+          btn.className = "filter-btn px-3 py-1.5 rounded-md bg-white text-slate-900 shadow-sm cursor-pointer";
+        } else {
+          btn.className = "filter-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 cursor-pointer";
         }
+      });
+      renderGoals();
+    }
 
-        function saveSyncSettingsToStorage() {
-            localStorage.setItem(SETTINGS_KEY, JSON.stringify(syncSettings));
+    function checkCelebrations() {
+      let newlyCompleted = false;
+      state.goals.forEach((goal) => {
+        const isReached = Number(goal.currentAmount) >= Number(goal.targetAmount) && Number(goal.targetAmount) > 0;
+        if (isReached && !state.celebratedGoalIds.includes(goal.id)) {
+          state.celebratedGoalIds.push(goal.id);
+          newlyCompleted = true;
         }
+      });
+      if (newlyCompleted && typeof confetti === "function") {
+        confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
+        saveLocalState();
+      }
+    }
 
-        // 更新頂部導覽列連線狀態指示燈與帳本資訊
-        function updateHeaderSyncUI(status = 'local') {
-            const dot = document.getElementById('syncStatusDot');
-            const text = document.getElementById('syncStatusText');
-            const badge = document.getElementById('syncStatusBadge');
+    function renderDashboard() {
+      const totalSaved = state.goals.reduce((sum, g) => sum + Number(g.currentAmount || 0), 0);
+      const totalTarget = state.goals.reduce((sum, g) => sum + Number(g.targetAmount || 0), 0);
+      const remaining = Math.max(0, totalTarget - totalSaved);
+      const percent = totalTarget > 0 ? Math.min(100, Math.round((totalSaved / totalTarget) * 100)) : 0;
+      const completedCount = state.goals.filter(
+        (g) => Number(g.targetAmount) > 0 && Number(g.currentAmount) >= Number(g.targetAmount)
+      ).length;
 
-            document.getElementById('headerRoomCode').textContent = syncSettings.roomCode;
-            document.getElementById('headerUserName').textContent = syncSettings.userName;
+      document.getElementById("totalSavedDisplay").textContent = formatCurrency(totalSaved);
+      document.getElementById("totalTargetDisplay").textContent = `/ 目標 ${formatCurrency(totalTarget)}`;
+      document.getElementById("overallPercentDisplay").textContent = `${percent}%`;
+      document.getElementById("remainingAmountDisplay").textContent = formatCurrency(remaining);
+      document.getElementById("completedCountDisplay").textContent = `${completedCount} / ${state.goals.length}`;
+      document.getElementById("overallProgressBar").style.width = `${percent}%`;
+      document.getElementById("goalCountBadge").textContent = String(state.goals.length);
+    }
 
-            if (status === 'cloud-connected') {
-                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
-                text.textContent = '雲端即時同步中';
-                badge.className = 'inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 transition shrink-0';
-            } else if (status === 'cloud-error') {
-                dot.className = 'w-2 h-2 rounded-full bg-rose-500';
-                text.textContent = '雲端連線異常';
-                badge.className = 'inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 transition shrink-0';
-            } else {
-                dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-                text.textContent = '本機離線/跨分頁同步';
-                badge.className = 'inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition shrink-0';
-            }
-        }
+    function renderGoals() {
+      const grid = document.getElementById("goalsGrid");
+      const filtered = state.goals.filter((g) => {
+        const done = Number(g.targetAmount) > 0 && Number(g.currentAmount) >= Number(g.targetAmount);
+        if (currentFilter === "completed") return done;
+        if (currentFilter === "active") return !done;
+        return true;
+      });
 
-        // 建立房間同步連線 (優先使用 Firebase 雲端同步，否則啟動 BroadcastChannel 跨分頁即時同步)
-        async function connectRoomSync() {
-            // 清除舊監聽器
-            if (unsubscribeSnapshot) {
-                unsubscribeSnapshot();
-                unsubscribeSnapshot = null;
-            }
-            if (broadcastChannel) {
-                broadcastChannel.close();
-                broadcastChannel = null;
-            }
+      if (filtered.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full bg-white border border-dashed border-slate-300 rounded-2xl p-10 text-center space-y-2">
+            <p class="text-slate-600 font-medium">目前沒有符合條件的存錢目標</p>
+            <p class="text-xs text-slate-400">點擊右上角「+ 新增目標」建立您的第一個存錢計畫吧！</p>
+          </div>
+        `;
+        return;
+      }
 
-            // 先載入本機快取資料確保畫面秒開
-            loadLocalRoomData();
-            renderAll();
+      grid.innerHTML = filtered
+        .map((goal) => {
+          const current = Number(goal.currentAmount || 0);
+          const target = Math.max(1, Number(goal.targetAmount || 1));
+          const pct = Math.min(100, Math.round((current / target) * 100));
+          const isDone = current >= Number(goal.targetAmount || 0);
+          const deadlineText = getDeadlineInfo(goal.deadline);
 
-            // 1. 啟動同瀏覽器跨分頁即時同步 (BroadcastChannel)
-            if ('BroadcastChannel' in window) {
-                broadcastChannel = new BroadcastChannel(`piggy_sync_${syncSettings.roomCode}`);
-                broadcastChannel.onmessage = (event) => {
-                    if (event.data && event.data.type === 'STATE_UPDATED') {
-                        appState = event.data.payload;
-                        saveLocalRoomData();
-                        renderAll();
-                        showToast('🔄 已同步其他分頁的最新帳本變更');
-                    }
-                };
-            }
-
-            // 2. 若已設定 Firebase Config，啟動雲端 Firestore 即時同步
-            if (syncSettings.firebaseConfig) {
-                try {
-                    // 清理先前的 Firebase App 實例
-                    const existingApps = getApps();
-                    for (const app of existingApps) {
-                        await deleteApp(app);
-                    }
-
-                    const fbApp = initializeApp(syncSettings.firebaseConfig);
-                    firestoreDb = getFirestore(fbApp);
-
-                    const roomDocRef = doc(firestoreDb, 'shared_savings_rooms', syncSettings.roomCode);
-
-                    unsubscribeSnapshot = onSnapshot(roomDocRef, (snapshot) => {
-                        updateHeaderSyncUI('cloud-connected');
-                        if (snapshot.exists()) {
-                            const remoteData = snapshot.data();
-                            // 避免重複渲染自己剛寫入的資料
-                            if (remoteData && remoteData.updatedAt !== appState.updatedAt) {
-                                isRemoteUpdate = true;
-                                appState = {
-                                    goals: Array.isArray(remoteData.goals) ? remoteData.goals : [],
-                                    transactions: Array.isArray(remoteData.transactions) ? remoteData.transactions : [],
-                                    updatedAt: remoteData.updatedAt || new Date().toISOString()
-                                };
-                                saveLocalRoomData();
-                                renderAll();
-                                isRemoteUpdate = false;
-                                showToast('☁️ 已同步雲端最新儲蓄進度');
-                            }
-                        } else {
-                            // 若雲端尚無此房間文件，將目前本機資料初始化上傳至雲端
-                            pushDataToCloud();
-                        }
-                    }, (error) => {
-                        console.error('Firestore 監聽錯誤:', error);
-                        updateHeaderSyncUI('cloud-error');
-                        showToast('雲端同步連線失敗，請檢查 Firebase 設定或規則', 'error');
-                    });
-                } catch (err) {
-                    console.error('Firebase 初始化失敗:', err);
-                    updateHeaderSyncUI('cloud-error');
-                    showToast('Firebase Config 格式或連線有誤，已切回本機模式', 'error');
-                }
-            } else {
-                firestoreDb = null;
-                updateHeaderSyncUI('local');
-            }
-        }
-
-        // 讀取指定房間的 localStorage 資料
-        function loadLocalRoomData() {
-            const storageKey = STORAGE_PREFIX + syncSettings.roomCode;
-            try {
-                const raw = localStorage.getItem(storageKey);
-                if (raw) {
-                    const parsed = JSON.parse(raw);
-                    appState.goals = Array.isArray(parsed.goals) ? parsed.goals : [];
-                    appState.transactions = Array.isArray(parsed.transactions) ? parsed.transactions : [];
-                    appState.updatedAt = parsed.updatedAt || null;
-                } else {
-                    // 若為預設房間且無資料，建立範例目標引導體驗
-                    const now = new Date().toISOString();
-                    const nextYear = new Date();
-                    nextYear.setFullYear(nextYear.getFullYear() + 1);
-                    const deadlineStr = nextYear.toISOString().split('T')[0];
-
-                    appState = {
-                        goals: [
-                            {
-                                id: 'goal_demo_1',
-                                name: '共同旅遊基金',
-                                icon: '✈️',
-                                targetAmount: 80000,
-                                currentAmount: 25000,
-                                deadline: deadlineStr,
-                                createdAt: now
-                            },
-                            {
-                                id: 'goal_demo_2',
-                                name: '緊急預備金',
-                                icon: '🛡️',
-                                targetAmount: 150000,
-                                currentAmount: 45000,
-                                deadline: '',
-                                createdAt: now
-                            }
-                        ],
-                        transactions: [
-                            {
-                                id: 'tx_demo_1',
-                                goalId: 'goal_demo_1',
-                                goalName: '共同旅遊基金',
-                                operator: syncSettings.userName,
-                                type: 'deposit',
-                                amount: 25000,
-                                note: '第一筆共同儲蓄',
-                                timestamp: now
-                            }
-                        ],
-                        updatedAt: now
-                    };
-                    saveLocalRoomData();
-                }
-            } catch (error) {
-                console.error('讀取本機房間資料失敗:', error);
-            }
-        }
-
-        function saveLocalRoomData() {
-            const storageKey = STORAGE_PREFIX + syncSettings.roomCode;
-            try {
-                localStorage.setItem(storageKey, JSON.stringify(appState));
-            } catch (e) {
-                console.error('寫入 localStorage 失敗:', e);
-            }
-        }
-
-        // 統一儲存與同步資料至本機、其他分頁與雲端
-        async function saveData() {
-            appState.updatedAt = new Date().toISOString();
-            saveLocalRoomData();
-
-            // 廣播給同瀏覽器其他分頁
-            if (broadcastChannel) {
-                broadcastChannel.postMessage({
-                    type: 'STATE_UPDATED',
-                    payload: appState
-                });
-            }
-
-            // 同步至 Firebase 雲端
-            if (firestoreDb && !isRemoteUpdate) {
-                await pushDataToCloud();
-            }
-        }
-
-        async function pushDataToCloud() {
-            if (!firestoreDb) return;
-            try {
-                const roomDocRef = doc(firestoreDb, 'shared_savings_rooms', syncSettings.roomCode);
-                await setDoc(roomDocRef, {
-                    goals: appState.goals,
-                    transactions: appState.transactions,
-                    updatedAt: appState.updatedAt || new Date().toISOString()
-                });
-            } catch (err) {
-                console.error('寫入雲端 Firestore 失敗:', err);
-                updateHeaderSyncUI('cloud-error');
-                showToast('雲端同步寫入失敗，請確認 Firestore 權限規則', 'error');
-            }
-        }
-
-        // ==========================================
-        // 多人共用帳本設定 Modal 互動邏輯
-        // ==========================================
-        function openSyncModal() {
-            document.getElementById('syncUserNameInput').value = syncSettings.userName;
-            document.getElementById('syncRoomCodeInput').value = syncSettings.roomCode;
-            document.getElementById('firebaseConfigInput').value = syncSettings.firebaseConfig
-                ? JSON.stringify(syncSettings.firebaseConfig, null, 2)
-                : '';
-
-            updateShareLinkPreview();
-            document.getElementById('syncRoomCodeInput').oninput = updateShareLinkPreview;
-
-            const modal = document.getElementById('syncModal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-        }
-
-        function closeSyncModal() {
-            const modal = document.getElementById('syncModal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
-
-        function generateRandomRoomCode() {
-            const randomNum = Math.floor(1000 + Math.random() * 9000);
-            const code = `SAVE-${randomNum}`;
-            document.getElementById('syncRoomCodeInput').value = code;
-            updateShareLinkPreview();
-        }
-
-        function getShareUrl() {
-            const code = (document.getElementById('syncRoomCodeInput').value || syncSettings.roomCode).trim().toUpperCase();
-            const url = new URL(window.location.href);
-            url.searchParams.set('room', code);
-            return url.toString();
-        }
-
-        function updateShareLinkPreview() {
-            document.getElementById('shareLinkPreview').textContent = getShareUrl();
-        }
-
-        function copyShareLink() {
-            const shareUrl = getShareUrl();
-            // 使用相容於 iframe 的複製方式
-            const tempInput = document.createElement('input');
-            tempInput.value = shareUrl;
-            document.body.appendChild(tempInput);
-            tempInput.select();
-            try {
-                document.execCommand('copy');
-                showToast('📋 已複製共用帳本邀請連結！');
-            } catch (err) {
-                showToast('複製失敗，請手動複製網址', 'error');
-            }
-            document.body.removeChild(tempInput);
-        }
-
-        function toggleFirebaseGuide() {
-            const box = document.getElementById('firebaseGuideBox');
-            box.classList.toggle('hidden');
-        }
-
-        // 解析使用者貼上的 Firebase Config (支援純 JSON 或 JS 物件寫法)
-        function parseFirebaseConfigInput(rawText) {
-            const trimmed = rawText.trim();
-            if (!trimmed) return null;
-
-            try {
-                return JSON.parse(trimmed);
-            } catch (e) {
-                // 嘗試擷取大括號內的鍵值並轉換為標準 JSON
-                const match = trimmed.match(/\{[\s\S]*\}/);
-                if (match) {
-                    const jsonLike = match[0]
-                        .replace(/(['"])?([a-zA-Z0-9_]+)(['"])?\s*:/g, '"$2":')
-                        .replace(/'/g, '"')
-                        .replace(/,\s*\}/g, '}');
-                    return JSON.parse(jsonLike);
-                }
-                throw new Error('無法解析 Firebase Config');
-            }
-        }
-
-        async function saveSyncSettings() {
-            const newName = document.getElementById('syncUserNameInput').value.trim() || '我';
-            const newRoom = (document.getElementById('syncRoomCodeInput').value.trim() || 'SAVE-DEFAULT').toUpperCase();
-            const rawConfig = document.getElementById('firebaseConfigInput').value;
-
-            let parsedConfig = null;
-            if (rawConfig.trim()) {
-                try {
-                    parsedConfig = parseFirebaseConfigInput(rawConfig);
-                    if (!parsedConfig || !parsedConfig.projectId) {
-                        showToast('Firebase Config 缺少 projectId，請確認內容是否完整', 'error');
-                        return;
-                    }
-                } catch (err) {
-                    showToast('Firebase Config 格式錯誤，請貼上完整的設定物件', 'error');
-                    return;
-                }
-            }
-
-            syncSettings.userName = newName;
-            syncSettings.roomCode = newRoom;
-            syncSettings.firebaseConfig = parsedConfig;
-            saveSyncSettingsToStorage();
-
-            // 同步更新瀏覽器網址參數而不重整頁面
-            const url = new URL(window.location.href);
-            url.searchParams.set('room', newRoom);
-            window.history.replaceState({}, '', url.toString());
-
-            updateHeaderSyncUI();
-            closeSyncModal();
-            await connectRoomSync();
-            showToast(`已切換至帳本「${newRoom}」（暱稱：${newName}）`);
-        }
-
-        async function clearFirebaseConfig() {
-            document.getElementById('firebaseConfigInput').value = '';
-            syncSettings.firebaseConfig = null;
-            saveSyncSettingsToStorage();
-            await connectRoomSync();
-            showToast('已清除雲端設定，切回本機同步模式');
-        }
-                        ],
-                        transactions: [
-                            {
-                                id: 'tx_demo_1',
-                                goalId: 'goal_demo_1',
-                                goalName: '緊急預備金',
-                                type: 'deposit',
-                                amount: 45000,
-                                note: '初始設定資金',
-                                timestamp: now
-                            },
-                            {
-                                id: 'tx_demo_2',
-                                goalId: 'goal_demo_2',
-                                goalName: '日本東京自由行',
-                                type: 'deposit',
-                                amount: 18500,
-                                note: '旅遊基金啟動',
-                                timestamp: now
-                            }
-                        ]
-                    };
-                    saveData();
-                }
-            } catch (error) {
-                console.error('讀取資料失敗:', error);
-                showToast('讀取本機資料時發生錯誤', 'error');
-            }
-        }
-
-        // 儲存資料至 localStorage
-        function saveData() {
-            try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-            } catch (error) {
-                console.error('儲存資料失敗:', error);
-                showToast('儲存失敗，可能是瀏覽器儲存空間已滿', 'error');
-            }
-        }
-
-        // 金額格式化工具 (NT$ 1,234)
-        function formatCurrency(amount) {
-            return 'NT$ ' + Number(amount || 0).toLocaleString('zh-TW');
-        }
-
-        // 日期時間格式化工具
-        function formatDateTime(isoString) {
-            const d = new Date(isoString);
-            const year = d.getFullYear();
-            const month = String(d.getMonth() + 1).padStart(2, '0');
-            const day = String(d.getDate()).padStart(2, '0');
-            const hour = String(d.getHours()).padStart(2, '0');
-            const min = String(d.getMinutes()).padStart(2, '0');
-            return `${year}/${month}/${day} ${hour}:${min}`;
-        }
-
-        // 計算距離截止日剩餘天數
-        function getDaysRemaining(deadlineStr) {
-            if (!deadlineStr) return null;
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-            const target = new Date(deadlineStr);
-            target.setHours(0, 0, 0, 0);
-            const diffTime = target - today;
-            return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        }
-
-        // 統一渲染畫面
-        function renderAll() {
-            renderDashboard();
-            renderGoals();
-            renderTransactions();
-        }
-
-        // 1. 渲染總覽儀表板
-        function renderDashboard() {
-            const totalSaved = appState.goals.reduce((sum, g) => sum + g.currentAmount, 0);
-            const totalTarget = appState.goals.reduce((sum, g) => sum + g.targetAmount, 0);
-            const completedCount = appState.goals.filter(g => g.currentAmount >= g.targetAmount).length;
-            const totalCount = appState.goals.length;
-
-            // 計算整體達成率 (上限 100% 顯示於進度條)
-            const rawPercent = totalTarget > 0 ? (totalSaved / totalTarget) * 100 : 0;
-            const displayPercent = Math.min(100, Math.round(rawPercent * 10) / 10);
-            const remaining = Math.max(0, totalTarget - totalSaved);
-
-            document.getElementById('totalSavedDisplay').textContent = formatCurrency(totalSaved);
-            document.getElementById('totalTargetDisplay').textContent = formatCurrency(totalTarget);
-            document.getElementById('overallPercentageDisplay').textContent = `${displayPercent}%`;
-            document.getElementById('remainingAmountDisplay').textContent = formatCurrency(remaining);
-            document.getElementById('completedGoalsCountDisplay').textContent = `${completedCount} / ${totalCount}`;
-            document.getElementById('overallProgressBar').style.width = `${displayPercent}%`;
-        }
-
-        // 切換目標篩選條件
-        function setFilter(filter) {
-            currentFilter = filter;
-            ['all', 'active', 'completed'].forEach(f => {
-                const btn = document.getElementById(`filter-${f}`);
-                if (f === filter) {
-                    btn.className = 'px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-800 shadow-sm transition';
-                } else {
-                    btn.className = 'px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition';
-                }
-            });
-            renderGoals();
-        }
-
-        // 2. 渲染存錢目標卡片列表
-        function renderGoals() {
-            const grid = document.getElementById('goalsGrid');
-            const emptyState = document.getElementById('emptyState');
-            const badge = document.getElementById('goalCountBadge');
-
-            badge.textContent = appState.goals.length;
-
-            // 依據篩選條件過濾
-            const filteredGoals = appState.goals.filter(goal => {
-                const isCompleted = goal.currentAmount >= goal.targetAmount;
-                if (currentFilter === 'active') return !isCompleted;
-                if (currentFilter === 'completed') return isCompleted;
-                return true;
-            });
-
-            if (appState.goals.length === 0) {
-                grid.innerHTML = '';
-                emptyState.classList.remove('hidden');
-                return;
-            } else {
-                emptyState.classList.add('hidden');
-            }
-
-            if (filteredGoals.length === 0) {
-                grid.innerHTML = `
-                    <div class="col-span-full py-10 text-center text-sm text-slate-400 bg-white rounded-2xl border border-slate-100">
-                        此分類下目前沒有符合的存錢目標
-                    </div>
-                `;
-                return;
-            }
-
-            grid.innerHTML = filteredGoals.map(goal => {
-                const isCompleted = goal.currentAmount >= goal.targetAmount;
-                const percent = Math.min(100, Math.round((goal.currentAmount / goal.targetAmount) * 1000) / 10);
-                const remaining = Math.max(0, goal.targetAmount - goal.currentAmount);
-
-                // 截止日期標籤處理
-                let deadlineHtml = '';
-                if (goal.deadline) {
-                    const daysLeft = getDaysRemaining(goal.deadline);
-                    if (isCompleted) {
-                        deadlineHtml = `<span class="text-xs text-brand-600 font-medium">已於期限內達成</span>`;
-                    } else if (daysLeft < 0) {
-                        deadlineHtml = `<span class="text-xs text-rose-500 font-medium">已過期 ${Math.abs(daysLeft)} 天 (${goal.deadline})</span>`;
-                    } else if (daysLeft === 0) {
-                        deadlineHtml = `<span class="text-xs text-amber-600 font-medium">就是今天截止！</span>`;
-                    } else {
-                        deadlineHtml = `<span class="text-xs text-slate-400">剩餘 ${daysLeft} 天 (${goal.deadline})</span>`;
-                    }
-                } else {
-                    deadlineHtml = `<span class="text-xs text-slate-400">無截止期限</span>`;
-                }
-
-                // 達成狀態徽章與進度條顏色
-                const statusBadge = isCompleted
-                    ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">🎉 已達成</span>`
-                    : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-brand-50 text-brand-700">${percent}%</span>`;
-
-                const progressColor = isCompleted
-                    ? 'bg-gradient-to-r from-amber-400 to-amber-500'
-                    : 'bg-gradient-to-r from-brand-400 to-brand-600';
-
-                const cardBorder = isCompleted
-                    ? 'border-amber-200 bg-gradient-to-b from-amber-50/30 to-white'
-                    : 'border-slate-100 bg-white';
-
-                return `
-                <div class="rounded-2xl p-5 shadow-sm border ${cardBorder} flex flex-col justify-between hover:shadow-md transition duration-200">
+          return `
+            <div class="bg-white rounded-2xl border ${isDone ? "border-emerald-300" : "border-slate-200"} p-5 shadow-sm flex flex-col justify-between gap-4">
+              <div class="space-y-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-center gap-2.5">
+                    <span class="text-2xl">${escapeHtml(goal.icon || "🎯")}</span>
                     <div>
-                        <!-- 卡片頂部：圖示、標題與管理按鈕 -->
-                        <div class="flex items-start justify-between gap-2 mb-4">
-                            <div class="flex items-center space-x-3">
-                                <div class="w-11 h-11 rounded-xl bg-slate-100 flex items-center justify-center text-2xl shrink-0">
-                                    ${goal.icon || '💰'}
-                                </div>
-                                <div>
-                                    <h4 class="font-bold text-slate-800 text-base leading-snug">${escapeHtml(goal.name)}</h4>
-                                    ${deadlineHtml}
-                                </div>
-                            </div>
-                            
-                            <!-- 編輯與刪除按鈕 -->
-                            <div class="flex items-center space-x-1">
-                                <button onclick="openGoalModal('${goal.id}')" title="編輯目標" class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                                    </svg>
-                                </button>
-                                <button onclick="confirmDeleteGoal('${goal.id}')" title="刪除目標" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                    </svg>
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- 金額與進度條 -->
-                        <div class="mb-4">
-                            <div class="flex items-baseline justify-between mb-1.5">
-                                <span class="text-xl font-bold text-slate-900">${formatCurrency(goal.currentAmount)}</span>
-                                ${statusBadge}
-                            </div>
-                            <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden mb-1.5">
-                                <div class="${progressColor} h-2.5 rounded-full transition-all duration-500" style="width: ${percent}%"></div>
-                            </div>
-                            <div class="flex justify-between text-xs text-slate-500">
-                                <span>目標 ${formatCurrency(goal.targetAmount)}</span>
-                                <span>${isCompleted ? '已超額 ' + formatCurrency(goal.currentAmount - goal.targetAmount) : '還差 ' + formatCurrency(remaining)}</span>
-                            </div>
-                        </div>
+                      <h3 class="font-bold text-slate-900">${escapeHtml(goal.name)}</h3>
+                      ${deadlineText ? `<p class="text-xs text-slate-400">${escapeHtml(deadlineText)}</p>` : ""}
                     </div>
-
-                    <!-- 底部快速操作按鈕 -->
-                    <div class="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100">
-                        <button onclick="openTxModal('${goal.id}', 'deposit')" class="py-2 px-3 bg-brand-50 hover:bg-brand-100 text-brand-700 font-semibold text-xs rounded-xl transition flex items-center justify-center space-x-1">
-                            <span>＋ 存入</span>
-                        </button>
-                        <button onclick="openTxModal('${goal.id}', 'withdraw')" class="py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition flex items-center justify-center space-x-1">
-                            <span>－ 提領</span>
-                        </button>
-                    </div>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    ${isDone ? '<span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">已達成</span>' : ""}
+                    <button type="button" onclick="openGoalModal('${escapeHtml(goal.id)}')" title="編輯" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer">✏️</button>
+                    <button type="button" onclick="deleteGoal('${escapeHtml(goal.id)}')" title="刪除" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 cursor-pointer">🗑️</button>
+                  </div>
                 </div>
-        // 3. 渲染近期交易紀錄明細 (含操作者名稱標籤)
-        function renderTransactions() {
-            const tbody = document.getElementById('transactionsList');
-            const emptyTx = document.getElementById('emptyTransactions');
 
-            if (appState.transactions.length === 0) {
-                tbody.innerHTML = '';
-                emptyTx.classList.remove('hidden');
-                return;
-            } else {
-                emptyTx.classList.add('hidden');
-            }
+                <div>
+                  <div class="flex items-baseline justify-between text-sm mb-1.5">
+                    <span class="font-bold text-slate-900">${formatCurrency(current)}</span>
+                    <span class="text-xs text-slate-500">目標 ${formatCurrency(goal.targetAmount)}（${pct}%）</span>
+                  </div>
+                  <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div class="h-full ${isDone ? "bg-emerald-500" : "bg-indigo-500"} rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+                  </div>
+                </div>
+              </div>
 
-            // 取最新 20 筆紀錄
-            const recentTx = [...appState.transactions].slice(0, 20);
-
-            tbody.innerHTML = recentTx.map(tx => {
-                const isDeposit = tx.type === 'deposit';
-                const typeBadge = isDeposit
-                    ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-brand-50 text-brand-700">存入</span>`
-                    : `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-rose-50 text-rose-700">提領</span>`;
-
-                const operatorName = tx.operator || '成員';
-                const operatorBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">${escapeHtml(operatorName)}</span>`;
-
-                const amountClass = isDeposit ? 'text-brand-600 font-bold' : 'text-rose-600 font-bold';
-                const sign = isDeposit ? '+' : '-';
-
-                return `
-                <tr class="hover:bg-slate-50/80 transition">
-                    <td class="py-3 px-2 text-xs text-slate-500 whitespace-nowrap">${formatDateTime(tx.timestamp)}</td>
-                    <td class="py-3 px-2 whitespace-nowrap">${operatorBadge}</td>
-                    <td class="py-3 px-2 font-medium text-slate-800 whitespace-nowrap">${escapeHtml(tx.goalName)}</td>
-                    <td class="py-3 px-2 whitespace-nowrap">${typeBadge}</td>
-                    <td class="py-3 px-2 text-slate-500 max-w-xs truncate">${escapeHtml(tx.note || '-')}</td>
-                    <td class="py-3 px-2 text-right whitespace-nowrap ${amountClass}">${sign}${formatCurrency(tx.amount)}</td>
-                </tr>
-                `;
-            }).join('');
-        }
-
-        // ==========================================
-        // 新增 / 編輯目標 Modal 相關邏輯
-        // ==========================================
-        function initIconSelector() {
-            const container = document.getElementById('iconSelector');
-            container.innerHTML = AVAILABLE_ICONS.map(icon => `
-                <button type="button" onclick="selectIcon('${icon}')" data-icon="${icon}" class="icon-option h-10 rounded-xl border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-xl transition">
-                    ${icon}
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <button type="button" onclick="openTxModal('${escapeHtml(goal.id)}', 'deposit')" class="py-2 px-3 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition cursor-pointer">
+                  + 存入
                 </button>
-            `).join('');
-            selectIcon('💰');
+                <button type="button" onclick="openTxModal('${escapeHtml(goal.id)}', 'withdraw')" class="py-2 px-3 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 transition cursor-pointer">
+                  - 提領
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function renderTransactions() {
+      const tbody = document.getElementById("transactionsBody");
+      const recent = state.transactions.slice(0, 20);
+
+      if (recent.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="py-8 text-center text-slate-400 text-xs">尚無存提款紀錄</td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = recent
+        .map((tx) => {
+          const isDeposit = tx.type === "deposit";
+          return `
+            <tr class="hover:bg-slate-50/70">
+              <td class="py-3 pr-4 text-xs text-slate-500 whitespace-nowrap">${escapeHtml(tx.timeStr || "")}</td>
+              <td class="py-3 px-4 text-xs font-medium text-slate-700 whitespace-nowrap">${escapeHtml(tx.actor || "成員")}</td>
+              <td class="py-3 px-4 font-medium text-slate-900">${escapeHtml(tx.goalName || "")}</td>
+              <td class="py-3 px-4 whitespace-nowrap">
+                <span class="inline-block text-xs font-semibold px-2 py-0.5 rounded-full ${
+                  isDeposit ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
+                }">
+                  ${isDeposit ? "存入" : "提領"}
+                </span>
+              </td>
+              <td class="py-3 px-4 text-xs text-slate-500">${escapeHtml(tx.note || "-")}</td>
+              <td class="py-3 pl-4 font-bold text-right whitespace-nowrap ${
+                isDeposit ? "text-emerald-600" : "text-rose-600"
+              }">
+                ${isDeposit ? "+" : "-"}${formatCurrency(tx.amount)}
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    function renderHeaderMeta() {
+      document.getElementById("headerRoomId").textContent = meta.roomId;
+      document.getElementById("headerNickname").textContent = meta.nickname;
+      updateSyncStatusBadge(isCloudConnected ? null : undefined);
+    }
+
+    function renderAll() {
+      renderHeaderMeta();
+      renderDashboard();
+      renderGoals();
+      renderTransactions();
+    }
+
+    // 目標 Modal 操作
+    function openGoalModal(goalId) {
+      const modal = document.getElementById("goalModal");
+      const title = document.getElementById("goalModalTitle");
+      document.getElementById("goalIdInput").value = "";
+      document.getElementById("goalIconInput").value = "🎯";
+      document.getElementById("goalNameInput").value = "";
+      document.getElementById("goalTargetInput").value = "";
+      document.getElementById("goalInitialInput").value = "0";
+      document.getElementById("goalDeadlineInput").value = "";
+
+      if (goalId) {
+        const found = state.goals.find((g) => g.id === goalId);
+        if (found) {
+          title.textContent = "編輯存錢目標";
+          document.getElementById("goalIdInput").value = found.id;
+          document.getElementById("goalIconInput").value = found.icon || "🎯";
+          document.getElementById("goalNameInput").value = found.name;
+          document.getElementById("goalTargetInput").value = found.targetAmount;
+          document.getElementById("goalInitialInput").value = found.currentAmount;
+          document.getElementById("goalDeadlineInput").value = found.deadline || "";
         }
+      } else {
+        title.textContent = "新增存錢目標";
+      }
 
-        function selectIcon(icon) {
-            document.getElementById('goalIcon').value = icon;
-            document.querySelectorAll('.icon-option').forEach(btn => {
-                if (btn.dataset.icon === icon) {
-                    btn.classList.add('border-brand-500', 'bg-brand-50', 'ring-2', 'ring-brand-200');
-                } else {
-                    btn.classList.remove('border-brand-500', 'bg-brand-50', 'ring-2', 'ring-brand-200');
-                }
-            });
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeGoalModal() {
+      const modal = document.getElementById("goalModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    async function saveGoal(event) {
+      event.preventDefault();
+      const id = document.getElementById("goalIdInput").value;
+      const icon = document.getElementById("goalIconInput").value.trim() || "🎯";
+      const name = document.getElementById("goalNameInput").value.trim();
+      const targetAmount = Number(document.getElementById("goalTargetInput").value);
+      const currentAmount = Number(document.getElementById("goalInitialInput").value || 0);
+      const deadline = document.getElementById("goalDeadlineInput").value;
+
+      if (!name || targetAmount <= 0) return;
+
+      if (id) {
+        const idx = state.goals.findIndex((g) => g.id === id);
+        if (idx !== -1) {
+          state.goals[idx] = { ...state.goals[idx], icon, name, targetAmount, currentAmount, deadline };
         }
-
-        function openGoalModal(goalId = null) {
-            const modal = document.getElementById('goalModal');
-            const form = document.getElementById('goalForm');
-            const title = document.getElementById('goalModalTitle');
-            const initialGroup = document.getElementById('initialAmountGroup');
-
-            form.reset();
-            document.getElementById('goalId').value = '';
-
-            if (goalId) {
-                // 編輯模式
-                const goal = appState.goals.find(g => g.id === goalId);
-                if (!goal) return;
-
-                title.textContent = '編輯存錢目標';
-                document.getElementById('goalId').value = goal.id;
-                document.getElementById('goalName').value = goal.name;
-                document.getElementById('goalTarget').value = goal.targetAmount;
-                document.getElementById('goalDeadline').value = goal.deadline || '';
-                selectIcon(goal.icon || '💰');
-                initialGroup.classList.add('hidden'); // 編輯時不顯示初始金額欄位
-            } else {
-                // 新增模式
-                title.textContent = '新增存錢目標';
-                selectIcon('💰');
-                initialGroup.classList.remove('hidden');
-            }
-
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
+      } else {
+        const newGoal = {
+          id: "goal_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          icon,
+          name,
+          targetAmount,
+          currentAmount,
+          deadline
+        };
+        state.goals.unshift(newGoal);
+        if (currentAmount > 0) {
+          state.transactions.unshift({
+            id: "tx_" + Date.now(),
+            goalId: newGoal.id,
+            goalName: name,
+            type: "deposit",
+            amount: currentAmount,
+            note: "初始存入",
+            actor: meta.nickname,
+            timeStr: new Date().toLocaleString("zh-Hant-TW")
+          });
         }
+      }
 
-        function closeGoalModal() {
-            const modal = document.getElementById('goalModal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
+      closeGoalModal();
+      checkCelebrations();
+      await saveAllState();
+    }
 
-        function handleGoalSubmit(event) {
-            event.preventDefault();
-            const id = document.getElementById('goalId').value;
-            const name = document.getElementById('goalName').value.trim();
-            const targetAmount = parseInt(document.getElementById('goalTarget').value, 10);
-            const deadline = document.getElementById('goalDeadline').value;
-            const icon = document.getElementById('goalIcon').value;
+    async function deleteGoal(goalId) {
+      const target = state.goals.find((g) => g.id === goalId);
+      if (!target) return;
+      if (!confirm(`確定要刪除目標「${target.name}」嗎？`)) return;
+      state.goals = state.goals.filter((g) => g.id !== goalId);
+      await saveAllState();
+    }
 
-            if (!name || isNaN(targetAmount) || targetAmount <= 0) {
-                showToast('請輸入有效的目標名稱與金額', 'error');
-                return;
-            }
+    // 存提款 Modal 操作
+    function openTxModal(goalId, type) {
+      const goal = state.goals.find((g) => g.id === goalId);
+      if (!goal) return;
 
-            if (id) {
-                // 更新現有目標
-                const goal = appState.goals.find(g => g.id === id);
-                if (goal) {
-                    const wasCompleted = goal.currentAmount >= goal.targetAmount;
-                    goal.name = name;
-                    goal.targetAmount = targetAmount;
-                    goal.deadline = deadline;
-                    goal.icon = icon;
+      document.getElementById("txGoalIdInput").value = goal.id;
+      document.getElementById("txTypeInput").value = type;
+      document.getElementById("txAmountInput").value = "";
+      document.getElementById("txNoteInput").value = "";
 
-                    // 同步更新交易紀錄中的目標名稱
-                    appState.transactions.forEach(tx => {
-                        if (tx.goalId === id) tx.goalName = name;
-                    });
+      const isDeposit = type === "deposit";
+      document.getElementById("txModalTitle").textContent = isDeposit ? "存入資金" : "提領資金";
+      document.getElementById("txGoalSubtitle").textContent = `${goal.icon || "🎯"} ${goal.name}（目前餘額：${formatCurrency(goal.currentAmount)}）`;
 
-                    saveData();
-                    renderAll();
-                    closeGoalModal();
-                    showToast('已更新存錢目標！');
+      const btn = document.getElementById("txSubmitBtn");
+      btn.textContent = isDeposit ? "確認存入" : "確認提領";
+      btn.className = isDeposit
+        ? "px-4 py-2 text-sm font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+        : "px-4 py-2 text-sm font-semibold rounded-lg bg-amber-600 text-white hover:bg-amber-700 cursor-pointer";
 
-                    if (!wasCompleted && goal.currentAmount >= goal.targetAmount) {
-                        triggerCelebration(goal.name);
-                    }
-                }
-            } else {
-                // 建立新目標
-                const initialAmount = parseInt(document.getElementById('goalInitial').value, 10) || 0;
-                const newGoalId = 'goal_' + Date.now();
-                const now = new Date().toISOString();
+      const modal = document.getElementById("txModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
 
-                const newGoal = {
-                    id: newGoalId,
-                    name,
-                    icon,
-                    targetAmount,
-                    currentAmount: Math.max(0, initialAmount),
-                    deadline,
-                    createdAt: now
-                };
+    function closeTxModal() {
+      const modal = document.getElementById("txModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
 
-                appState.goals.unshift(newGoal);
+    function addQuickAmount(val) {
+      const input = document.getElementById("txAmountInput");
+      const current = Number(input.value || 0);
+      input.value = String(current + val);
+    }
 
-                // 若有填寫初始金額，自動建立一筆存入紀錄
-                if (initialAmount > 0) {
-                    appState.transactions.unshift({
-                        id: 'tx_' + Date.now(),
-                        goalId: newGoalId,
-                        goalName: name,
-                        operator: syncSettings.userName,
-                        type: 'deposit',
-                        amount: initialAmount,
-                        note: '建立目標初始金額',
-                        timestamp: now
-                    });
-                }
+    async function submitTransaction(event) {
+      event.preventDefault();
+      const goalId = document.getElementById("txGoalIdInput").value;
+      const type = document.getElementById("txTypeInput").value;
+      const amount = Number(document.getElementById("txAmountInput").value);
+      const note = document.getElementById("txNoteInput").value.trim();
 
-                saveData();
-                renderAll();
-                closeGoalModal();
-                showToast(`已建立目標「${name}」`);
+      const goal = state.goals.find((g) => g.id === goalId);
+      if (!goal || amount <= 0) return;
 
-                if (newGoal.currentAmount >= newGoal.targetAmount) {
-                    triggerCelebration(newGoal.name);
-                }
-            }
-        }
+      if (type === "withdraw" && amount > Number(goal.currentAmount || 0)) {
+        alert("提領金額不能超過目前餘額！");
+        return;
+      }
 
-        // ==========================================
-        // 刪除目標確認對話框邏輯
-        // ==========================================
-        let goalIdToDelete = null;
+      goal.currentAmount =
+        type === "deposit"
+          ? Number(goal.currentAmount || 0) + amount
+          : Math.max(0, Number(goal.currentAmount || 0) - amount);
 
-        function confirmDeleteGoal(goalId) {
-            const goal = appState.goals.find(g => g.id === goalId);
-            if (!goal) return;
-            goalIdToDelete = goalId;
-            document.getElementById('confirmModalDesc').textContent = `確定要刪除「${goal.name}」嗎？刪除後將無法復原。`;
-            
-            const modal = document.getElementById('confirmModal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
+      state.transactions.unshift({
+        id: "tx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+        goalId: goal.id,
+        goalName: goal.name,
+        type,
+        amount,
+        note,
+        actor: meta.nickname,
+        timeStr: new Date().toLocaleString("zh-Hant-TW")
+      });
 
-            document.getElementById('confirmDeleteBtn').onclick = () => {
-                deleteGoal(goalIdToDelete);
-                closeConfirmModal();
-            };
-        }
+      closeTxModal();
+      checkCelebrations();
+      await saveAllState();
+    }
 
-        function closeConfirmModal() {
-            const modal = document.getElementById('confirmModal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-            goalIdToDelete = null;
-        }
+    // 共用帳本 Modal 操作
+    function buildInviteUrl(roomCode) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("room", roomCode);
+      return url.toString();
+    }
 
-        function deleteGoal(goalId) {
-            appState.goals = appState.goals.filter(g => g.id !== goalId);
-            saveData();
-            renderAll();
-            showToast('已刪除該存錢目標');
-        }
+    function openSyncModal() {
+      document.getElementById("nicknameInput").value = meta.nickname;
+      document.getElementById("roomIdInput").value = meta.roomId;
+      document.getElementById("firebaseConfigInput").value = meta.firebaseConfigRaw;
+      document.getElementById("inviteLinkInput").value = buildInviteUrl(meta.roomId);
 
-        // ==========================================
-        // 存入 / 提領操作 Modal 邏輯
-        // ==========================================
-        function openTxModal(goalId, type = 'deposit') {
-            const goal = appState.goals.find(g => g.id === goalId);
-            if (!goal) return;
+      const modal = document.getElementById("syncModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
 
-            document.getElementById('txForm').reset();
-            document.getElementById('txGoalId').value = goal.id;
-            document.getElementById('txGoalIcon').textContent = goal.icon || '💰';
-            document.getElementById('txGoalName').textContent = goal.name;
-            document.getElementById('txCurrentBalance').textContent = formatCurrency(goal.currentAmount);
+    function closeSyncModal() {
+      const modal = document.getElementById("syncModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
 
-            setTxType(type);
-
-            const modal = document.getElementById('txModal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-            setTimeout(() => document.getElementById('txAmount').focus(), 100);
-        }
-
-        function closeTxModal() {
-            const modal = document.getElementById('txModal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
-
-        function setTxType(type) {
-            document.getElementById('txType').value = type;
-            const btnDeposit = document.getElementById('btnTypeDeposit');
-            const btnWithdraw = document.getElementById('btnTypeWithdraw');
-            const submitBtn = document.getElementById('txSubmitBtn');
-            const modalTitle = document.getElementById('txModalTitle');
-
-            if (type === 'deposit') {
-                modalTitle.textContent = '存入資金';
-                btnDeposit.className = 'py-2 text-sm font-semibold rounded-lg bg-brand-600 text-white shadow-sm transition';
-                btnWithdraw.className = 'py-2 text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition';
-                submitBtn.className = 'px-5 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-sm transition';
-                submitBtn.textContent = '確認存入';
-            } else {
-                modalTitle.textContent = '提領資金';
-                btnWithdraw.className = 'py-2 text-sm font-semibold rounded-lg bg-rose-600 text-white shadow-sm transition';
-                btnDeposit.className = 'py-2 text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition';
-                submitBtn.className = 'px-5 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-sm transition';
-                submitBtn.textContent = '確認提領';
-            }
-        }
-
-        function addQuickAmount(val) {
-            const input = document.getElementById('txAmount');
-            const current = parseInt(input.value, 10) || 0;
-            input.value = current + val;
-        }
-
-        function handleTxSubmit(event) {
-            event.preventDefault();
-            const goalId = document.getElementById('txGoalId').value;
-            const type = document.getElementById('txType').value;
-            const amount = parseInt(document.getElementById('txAmount').value, 10);
-            const note = document.getElementById('txNote').value.trim();
-
-            if (isNaN(amount) || amount <= 0) {
-                showToast('請輸入大於 0 的有效金額', 'error');
-                return;
-            }
-
-            const goal = appState.goals.find(g => g.id === goalId);
-            if (!goal) return;
-
-            if (type === 'withdraw' && amount > goal.currentAmount) {
-                showToast('提領金額不可大於目前累積存款！', 'error');
-                return;
-            }
-
-            const wasCompleted = goal.currentAmount >= goal.targetAmount;
-
-            // 更新目標餘額
-            if (type === 'deposit') {
-                goal.currentAmount += amount;
-            } else {
-                goal.currentAmount -= amount;
-            }
-            // 新增交易紀錄 (自動帶入目前使用者的顯示名稱)
-            appState.transactions.unshift({
-                id: 'tx_' + Date.now(),
-                goalId: goal.id,
-                goalName: goal.name,
-                operator: syncSettings.userName,
-                type,
-                amount,
-                note,
-                timestamp: new Date().toISOString()
-            });
-
-            saveData();
-            renderAll();
-            closeTxModal();
-
-            if (type === 'deposit') {
-                showToast(`成功存入 ${formatCurrency(amount)} 至「${goal.name}」`);
-                // 檢查是否剛達成目標，觸發慶祝效果
-                if (!wasCompleted && goal.currentAmount >= goal.targetAmount) {
-                    triggerCelebration(goal.name);
-                }
-            } else {
-                showToast(`已從「${goal.name}」提領 ${formatCurrency(amount)}`);
-            }
-        }
-
-        // ==========================================
-        // 達成目標慶祝動畫與通知
-        // ==========================================
-        function triggerCelebration(goalName) {
-            // 觸發彩帶特效
-            if (typeof confetti === 'function') {
-                confetti({
-                    particleCount: 100,
-                    spread: 70,
-                    origin: { y: 0.6 }
-                });
-            }
-            showToast(`🎉 恭喜！您已達成「${goalName}」存錢目標！`, 'celebrate');
-        }
-
-        // ==========================================
-        // 匯出 / 匯入 JSON 備份功能
-        // ==========================================
-        function exportData() {
-            try {
-                const dataStr = JSON.stringify(appState, null, 2);
-                const blob = new Blob([dataStr], { type: 'application/json' });
-                const url = URL.createObjectURL(blob);
-                
-                const dateStr = new Date().toISOString().split('T')[0];
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `小豬撲滿備份_${dateStr}.json`;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                URL.revokeObjectURL(url);
-                
-                showToast('備份檔案已成功匯出！');
-            } catch (error) {
-                console.error('匯出失敗:', error);
-                showToast('匯出備份失敗', 'error');
-            }
-        }
-
-        function importData(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                try {
-                    const imported = JSON.parse(e.target.result);
-                    if (imported && Array.isArray(imported.goals) && Array.isArray(imported.transactions)) {
-                        appState = {
-                            goals: imported.goals,
-                            transactions: imported.transactions
-                        };
-                        saveData();
-                        renderAll();
-                        showToast('資料已成功還原！');
-                    } else {
-                        showToast('無效的備份檔案格式', 'error');
-                    }
-                } catch (err) {
-                    console.error('解析 JSON 失敗:', err);
-                    showToast('讀取備份檔案失敗，請確認檔案是否正確', 'error');
-                }
-                // 清空 input 允許重複選取同一檔案
-                event.target.value = '';
-            };
-            reader.readAsText(file);
-        }
-
-        // ==========================================
-        // 工具函式：Toast 通知與 XSS 防護
-        // ==========================================
-        function showToast(message, type = 'success') {
-            const container = document.getElementById('toastContainer');
-            const toast = document.createElement('div');
-            
-            let bgClass = 'bg-slate-800 text-white';
-            if (type === 'error') bgClass = 'bg-rose-600 text-white';
-            if (type === 'celebrate') bgClass = 'bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold';
-
-            toast.className = `${bgClass} px-4 py-3 rounded-xl shadow-lg text-sm flex items-center space-x-2 transform transition-all duration-300 translate-y-2 opacity-0 pointer-events-auto`;
-            toast.textContent = message;
-
-            container.appendChild(toast);
-
-            // 進場動畫
-            requestAnimationFrame(() => {
-                toast.classList.remove('translate-y-2', 'opacity-0');
-            });
-
-            // 3.5 秒後自動消失
-            setTimeout(() => {
-                toast.classList.add('opacity-0', 'translate-y-2');
-                setTimeout(() => toast.remove(), 300);
-            }, 3500);
-        }
-
-        function escapeHtml(unsafe) {
-            return String(unsafe)
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;")
-                .replace(/'/g, "&#039;");
-        }
-
-        // 將全域事件處理函式掛載至 window 供 HTML onclick 屬性呼叫
-        Object.assign(window, {
-            openSyncModal,
-            closeSyncModal,
-            generateRandomRoomCode,
-            copyShareLink,
-            toggleFirebaseGuide,
-            saveSyncSettings,
-            clearFirebaseConfig,
-            exportData,
-            importData,
-            openGoalModal,
-            closeGoalModal,
-            handleGoalSubmit,
-            selectIcon,
-            setFilter,
-            confirmDeleteGoal,
-            closeConfirmModal,
-            openTxModal,
-            closeTxModal,
-            setTxType,
-            addQuickAmount,
-            handleTxSubmit
+    function copyInviteLink() {
+      const roomCode = (document.getElementById("roomIdInput").value || meta.roomId || "SAVE-DEFAULT")
+        .trim()
+        .toUpperCase();
+      const link = buildInviteUrl(roomCode);
+      document.getElementById("inviteLinkInput").value = link;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(() => alert("已複製邀請連結！")).catch(() => {
+          document.getElementById("inviteLinkInput").select();
+          document.execCommand("copy");
+          alert("已複製邀請連結！");
         });
-    </script>
+      } else {
+        document.getElementById("inviteLinkInput").select();
+        document.execCommand("copy");
+        alert("已複製邀請連結！");
+      }
+    }
+
+    async function saveSyncSettings() {
+      const newNick = document.getElementById("nicknameInput").value.trim() || "我";
+      const newRoom = (document.getElementById("roomIdInput").value.trim() || "SAVE-DEFAULT").toUpperCase();
+      const newConfig = document.getElementById("firebaseConfigInput").value.trim();
+
+      if (newConfig) {
+        try {
+          const parsed = parseFirebaseConfig(newConfig);
+          if (!parsed || !parsed.projectId) {
+            alert("Firebase Config 格式不完整，請確認包含 projectId。");
+            return;
+          }
+        } catch (e) {
+          alert("Firebase Config JSON 格式有誤，請檢查括號與引號後再試。");
+          return;
+        }
+      }
+
+      meta.nickname = newNick;
+      meta.roomId = newRoom;
+      meta.firebaseConfigRaw = newConfig;
+      persistMeta();
+
+      const url = new URL(window.location.href);
+      url.searchParams.set("room", meta.roomId);
+      window.history.replaceState({}, "", url.toString());
+
+      loadLocalState();
+      setupBroadcastChannel();
+      await connectCloudIfConfigured();
+      renderAll();
+      closeSyncModal();
+    }
+
+    async function clearFirebaseConfig() {
+      meta.firebaseConfigRaw = "";
+      document.getElementById("firebaseConfigInput").value = "";
+      persistMeta();
+      await connectCloudIfConfigured();
+      renderAll();
+    }
+
+    // 匯出與匯入備份
+    function exportData() {
+      const payload = {
+        roomId: meta.roomId,
+        exportedAt: new Date().toISOString(),
+        data: state
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `piggy-bank-${meta.roomId.toLowerCase()}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    function importData(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const parsed = JSON.parse(String(e.target.result || "{}"));
+          const imported = parsed.data && Array.isArray(parsed.data.goals) ? parsed.data : parsed;
+          if (!Array.isArray(imported.goals)) {
+            alert("備份檔案格式不正確");
+            return;
+          }
+          state = {
+            goals: imported.goals,
+            transactions: Array.isArray(imported.transactions) ? imported.transactions : [],
+            celebratedGoalIds: Array.isArray(imported.celebratedGoalIds) ? imported.celebratedGoalIds : []
+          };
+          await saveAllState();
+          alert("備份還原完成！");
+        } catch (err) {
+          alert("無法讀取備份檔案");
+        } finally {
+          event.target.value = "";
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // 初始化
+    loadMeta();
+    loadLocalState();
+    setupBroadcastChannel();
+    renderAll();
+
+    if (window.__FIREBASE_SDK__) {
+      connectCloudIfConfigured();
+    } else {
+      window.addEventListener("firebase-sdk-ready", () => {
+        connectCloudIfConfigured();
+      });
+    }
+  </script>
 </body>
 </html>
